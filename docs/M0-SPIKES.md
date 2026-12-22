@@ -2,7 +2,9 @@
 
 ## Browser SSO and cross-origin ESI
 
-The static browser spike is at [`docs/spikes/m0/`](spikes/m0/). It uses the public-client Authorization Code flow with PKCE S256, checks the returned state, exchanges the code without a client secret, and requests only `esi-skills.read_skills.v1`. It keeps the verifier and state in session storage only for the redirect, removes the callback query from browser history, and displays only the number of skill records returned. The access token and character data are not persisted.
+The static browser spike is at [`docs/spikes/m0/`](spikes/m0/). It uses the public-client Authorization Code flow with PKCE S256, checks the returned state, exchanges the code without a client secret, and requests only `esi-skills.read_skills.v1`. In standalone test mode, it keeps the verifier and state in session storage only for the redirect, removes the callback query from browser history, and displays only the number of skill records returned. The access token and character data are not persisted.
+
+The app's live character connection uses the same registered redirect URI as a one-time callback bridge: the page clears the callback query and transfers only the authorization code and state through same-tab `sessionStorage`. The app performs the PKCE token exchange, validates the signed token using EVE SSO's discovered JWKS, and keeps only the short-lived access token in `sessionStorage` for the current tab. Refresh tokens and character data are not committed or stored beyond the browser session.
 
 On 22 December 2026, a browser page served from `https://aaronmaynard.com/EVE-Companion/` successfully fetched the public ESI Base Metals type record (HTTP 200) and EVE SSO OAuth discovery metadata (HTTP 200, PKCE S256 advertised). The ESI skills endpoint path was also checked against ESI and returned HTTP 401 without authorization, as expected for an authenticated route.
 

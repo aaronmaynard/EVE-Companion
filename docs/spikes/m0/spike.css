@@ -1,0 +1,52 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #101719;
+  color: #e4eeee;
+}
+
+body {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+h1,
+h2 {
+  color: #7de4df;
+}
+
+section {
+  border: 1px solid #405155;
+  border-radius: 0.5rem;
+  margin: 1.25rem 0;
+  padding: 1rem;
+}
+
+button {
+  min-height: 2.75rem;
+  border: 1px solid #7de4df;
+  border-radius: 0.35rem;
+  background: #17383a;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.5rem 0.9rem;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+[aria-live] {
+  min-height: 1.5rem;
+}
+
+.muted {
+  color: #b6c5c6;
+}

@@ -15,7 +15,7 @@ export const sections = [
     label: "Characters",
     path: "/characters",
     icon: "characters",
-    description: "Character summaries and related read-only information are planned.",
+    description: "Connect characters with EVE SSO to view their live skill totals.",
   },
   {
     label: "Notifications",

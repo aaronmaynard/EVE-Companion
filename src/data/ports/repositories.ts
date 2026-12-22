@@ -3,6 +3,7 @@ import type {
   AccountId,
   Character,
   CharacterId,
+  CharacterSkillsSummary,
   Colony,
   Corporation,
 } from "../../domain/models";
@@ -21,6 +22,14 @@ export interface CorporationRepo {
 
 export interface ColonyRepo {
   listColonies(characterId?: CharacterId): Promise<readonly Colony[]>;
+}
+
+export interface CharacterSkillsRepo {
+  getCharacterSkills(
+    characterId: CharacterId,
+    accessToken: string,
+    signal: AbortSignal,
+  ): Promise<CharacterSkillsSummary>;
 }
 
 export interface Repositories {

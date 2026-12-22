@@ -52,3 +52,26 @@ test("the app shell and manifest are available offline", async ({ page, context 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Industry", level: 1 })).toBeVisible();
 });
+
+test("the registered M0 redirect bridges only the authorization code and state to the app", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("ecmc:sso:app-flow", "1");
+  });
+  await page.route("**/EVE-Companion/characters", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<main>callback received</main>" }),
+  );
+
+  await page.goto("./docs/spikes/m0/?code=one-time-code&state=expected-state");
+  await expect(page).toHaveURL(/\/EVE-Companion\/characters$/);
+
+  const callback = await page.evaluate(() => {
+    const raw = sessionStorage.getItem("ecmc:sso:app-callback");
+    return raw ? JSON.parse(raw) : null;
+  });
+  expect(callback).toEqual({
+    code: "one-time-code",
+    state: "expected-state",
+  });
+});

@@ -1,13 +1,13 @@
-# Eagle Company's Mobile Companion: Project Scope, revision 2.1 (22 December 2026)
+# Eagle Company's Mobile Companion: Project Scope, revision 2.2 (22 December 2026)
 
-Replaces revision 2.0 (22 December 2026), which replaced revision 1.0 (14 December).
+Replaces revision 2.1 (22 December 2026), which replaced revision 2.0 (22 December 2026).
 
 ## Product
 Eagle Company's Mobile Companion is an unofficial, mobile-first EVE Online companion PWA. Installable, no app store, hosted on GitHub Pages, no backend in the first release. **Read-only**: nothing starts, delivers, accepts or changes anything in game. No automation of the game.
 
 ## Release scope
-In: app shell, PWA, UI components, deterministic demo data, Wallet, Planetary Industry (PI), PI simulator, industry job lists, courier contracts, mining ledger, Characters, in-app alerts, Settings, tests, docs.
-Later: EVE sign-in and live ESI, backend and push, EVE notification feed, market arbitrage.
+In: app shell, PWA, UI components, deterministic demo data, read-only EVE SSO and live skills, Wallet, Planetary Industry (PI), PI simulator, industry job lists, courier contracts, mining ledger, Characters, in-app alerts, Settings, tests, docs.
+Later: additional live ESI endpoints, backend and push, EVE notification feed, market arbitrage.
 
 ## Visual design
 Photon-inspired: near-black surfaces, thin borders, notched corners, teal/cyan accent, dense rows, tabular numerals. Own line icons, **no emojis**, openly licensed font, no EVE logo. Touch targets at least 44px, WCAG AA, status never by colour alone. `docs/demo/index.html` is the visual reference; its values and simplified simulator are not requirements.
@@ -34,7 +34,7 @@ Bottom bar (side rail on wide screens): Wallet, Industry, Characters, Notificati
 ## Architecture
 React, TypeScript, Vite. React Router, TanStack Query, Zustand, Dexie, Zod, vite-plugin-pwa, CSS Modules with tokens, Vitest, Testing Library, fast-check, Playwright, MSW.
 
-Layers: UI -> application (queries, view models, alert rules) -> domain (pure TS: money, valuation, PI simulator) -> ports (WalletRepo, ColonyRepo, CharacterRepo, IndustryRepo, PriceProvider, Clock) -> adapters (demo, ESI later, IndexedDB).
+Layers: UI -> application (queries, view models, alert rules) -> domain (pure TS: money, valuation, PI simulator) -> ports (WalletRepo, ColonyRepo, CharacterRepo, IndustryRepo, PriceProvider, Clock) -> adapters (demo, read-only ESI, IndexedDB).
 Domain imports nothing from React or network. Screens never call adapters. Time comes from an injected Clock.
 
     src/{app,ui,features,domain,data/{ports,demo,esi,cache},static-data}  tools/  docs/
@@ -61,6 +61,7 @@ Health: Critical (expired, losing goods, stopped), Warning (within 24h), Stale (
 - Corporation wallets and jobs need in-game roles.
 - Recipes, volumes, capacities come from the Static Data Export.
 - Sign-in: EVE SSO, OAuth PKCE, minimum scopes, strict CSP. Never commit tokens.
+- Initial live-data connection requests only `esi-skills.read_skills.v1`; access tokens are session-scoped and refresh tokens are not retained.
 - Skill screens: esi-skills.read_skillqueue.v1, esi-skills.read_skills.v1, esi-clones.read_implants.v1. Filter finished queue entries by finish date.
 
 ## Licence
@@ -72,6 +73,7 @@ CCP Developer License Agreement: non-commercial, required proprietary notices, n
 | M0 Spikes | Browser SSO and cross-origin ESI proven from GitHub Pages; SDE import yields all P0-P4 items and schematics; plan for real colony fixtures |
 | M1 Foundation | Installs, opens offline, nav works at 360px and desktop, core components, CI (types, lint, tests, build) |
 | M2 Data | Ports and demo adapter: 2+ accounts, 4+ characters, a corporation, varied colonies; labelled demo data |
+| M2b Live SSO | PKCE links one or more characters, validates token claims, fetches read-only live skills; tokens remain in the browser tab session |
 | M3 Wallet | Aggregates reconcile to 0.01 ISK; filters combine; 10,000 entries scroll smoothly |
 | M4 Simulator | Fixtures for all tiers, expiry, starvation, overflow; goods conserved; extractor within 1% of real readings |
 | M5 PI screens | Three levels reconcile; estimates show snapshot age |

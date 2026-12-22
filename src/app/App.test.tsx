@@ -28,6 +28,6 @@ describe("M1 application shell", () => {
     await user.click(screen.getByRole("link", { name: "Industry" }));
 
     expect(screen.getByRole("heading", { name: "Industry", level: 1 })).toBeVisible();
-    expect(screen.getByText("No live ESI requests or player data are used in this build.")).toBeVisible();
+    expect(screen.getByText("No live ESI requests are made on this screen.")).toBeVisible();
   });
 });

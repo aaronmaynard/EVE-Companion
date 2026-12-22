@@ -81,3 +81,8 @@ export interface DemoDataset {
   readonly corporations: readonly Corporation[];
   readonly colonies: readonly Colony[];
 }
+
+export interface CharacterSkillsSummary {
+  readonly skillCount: number;
+  readonly totalSkillPoints: number;
+}

@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./AppShell";
+import { CharacterConnections } from "../features/characters/CharacterConnections";
 import { sections, type Section } from "./sections";
 import styles from "./AppShell.module.css";
 
@@ -7,23 +8,31 @@ function SectionScreen({ section }: { section: Section }) {
   return (
     <>
       <header className={styles.pageHeader}>
-        <p className={styles.eyebrow}>M1 Foundation</p>
+        <p className={styles.eyebrow}>
+          {section.path === "/characters" ? "Read-only live data" : "M1 Foundation"}
+        </p>
         <h1 className={styles.pageTitle}>{section.label}</h1>
         <p className={styles.pageDescription}>{section.description}</p>
       </header>
       <section aria-labelledby="foundation-panel-title" className={styles.panel}>
         <div className={styles.panelHeader}>
           <h2 className={styles.panelTitle} id="foundation-panel-title">
-            App shell ready
+            {section.path === "/characters" ? "Character skills" : "App shell ready"}
           </h2>
           <span className={styles.panelLabel}>Read-only</span>
         </div>
-        <p className={styles.panelCopy}>
-          This screen is a foundation placeholder. Feature data and interactions belong to later milestones.
-        </p>
-        <p className={styles.panelCopy}>
-          No live ESI requests or player data are used in this build.
-        </p>
+        {section.path === "/characters" ? (
+          <CharacterConnections />
+        ) : (
+          <>
+            <p className={styles.panelCopy}>
+              This screen is a foundation placeholder. Feature data and interactions belong to later milestones.
+            </p>
+            <p className={styles.panelCopy}>
+              No live ESI requests are made on this screen.
+            </p>
+          </>
+        )}
       </section>
     </>
   );

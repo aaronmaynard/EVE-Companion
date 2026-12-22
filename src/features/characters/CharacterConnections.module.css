@@ -1,0 +1,95 @@
+.connection {
+  display: grid;
+  gap: 1rem;
+}
+
+.description,
+.notice,
+.empty,
+.characterId,
+.skillSummary {
+  margin: 0;
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+
+.notice {
+  font-size: 0.84rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.connectButton,
+.removeButton {
+  min-height: 2.75rem;
+  border: 1px solid var(--color-accent);
+  background: var(--color-selected);
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.55rem 0.85rem;
+}
+
+.connectButton:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.scope {
+  color: var(--color-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.characterList {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.character {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid var(--color-border);
+  padding: 0.9rem;
+}
+
+.characterName {
+  margin: 0 0 0.25rem;
+  color: var(--color-text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.characterId,
+.skillSummary {
+  font-size: 0.85rem;
+}
+
+.error {
+  margin: 0;
+  color: #ffd27b;
+  line-height: 1.5;
+}
+
+.removeButton {
+  flex: 0 0 auto;
+  border-color: var(--color-border);
+  background: transparent;
+}
+
+@media (max-width: 32rem) {
+  .character {
+    align-items: flex-start;
+  }
+}
