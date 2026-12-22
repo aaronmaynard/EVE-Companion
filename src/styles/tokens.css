@@ -1,0 +1,53 @@
+:root {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  color: var(--color-text);
+  background: var(--color-background);
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --color-background: #091317;
+  --color-surface: #101c21;
+  --color-selected: #17373b;
+  --color-border: #344a50;
+  --color-text: #f0f7f7;
+  --color-muted: #bdccce;
+  --color-accent: #65ddd6;
+  --color-focus: #ffd27b;
+
+  font-weight: 400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--color-background);
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+a {
+  font: inherit;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #061315;
+  background: var(--color-accent);
+}
