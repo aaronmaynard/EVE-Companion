@@ -53,6 +53,14 @@ test("the app shell and manifest are available offline", async ({ page, context 
   await expect(page.getByRole("heading", { name: "Industry", level: 1 })).toBeVisible();
 });
 
+test("the production build includes a GitHub Pages deep-link fallback", async ({ page }) => {
+  const response = await page.request.get("./404.html");
+  expect(response.ok()).toBeTruthy();
+  await expect(response.text()).resolves.toContain(
+    "<title>Eagle Company's Mobile Companion</title>",
+  );
+});
+
 test("the registered M0 redirect bridges only the authorization code and state to the app", async ({
   page,
 }) => {

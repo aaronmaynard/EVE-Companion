@@ -21,6 +21,10 @@ function copySsoCallbackPage() {
         resolve(outputDirectory, "docs/spikes/m0"),
         { recursive: true },
       );
+      await cp(
+        resolve(outputDirectory, "index.html"),
+        resolve(outputDirectory, "404.html"),
+      );
     },
   };
 }
