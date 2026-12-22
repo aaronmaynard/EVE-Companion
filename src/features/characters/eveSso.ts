@@ -39,6 +39,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function parseScopeClaim(value: unknown): string[] | null {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? trimmed.split(/\s+/) : [];
+  }
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const scopes = value.filter((scope): scope is string => typeof scope === "string");
+  return scopes.length === value.length ? scopes : null;
+}
+
 function requiredString(record: Record<string, unknown>, key: string): string {
   const value = record[key];
   if (typeof value !== "string" || value.length === 0) {
@@ -187,15 +199,15 @@ async function validateAccessToken(accessToken: string, metadata: SsoMetadata): 
   if (typeof payload.exp !== "number") {
     throw new Error("The EVE SSO token did not include an expiration time.");
   }
-  const scopes = payload.scp;
+  const scopes = parseScopeClaim(payload.scp);
   if (
-    !Array.isArray(scopes) ||
+    scopes === null ||
     !scopes.includes(requiredScope) ||
-    scopes.some((scope) => typeof scope !== "string" || !allowedScopes.has(scope))
+    scopes.some((scope) => !allowedScopes.has(scope))
   ) {
-    const details = Array.isArray(scopes)
-      ? `Granted scopes: ${scopes.map((scope) => typeof scope === "string" ? scope : "[non-string]").join(", ") || "(none)"}.`
-      : `The scp claim is ${scopes === undefined ? "missing" : `not an array (${typeof scopes})`}.`;
+    const details = scopes !== null
+      ? `Granted scopes: ${scopes.join(", ") || "(none)"}.`
+      : `The scp claim is not a supported scope list (${typeof payload.scp}).`;
     throw new Error(`The EVE SSO token granted unexpected permissions. ${details}`);
   }
 
