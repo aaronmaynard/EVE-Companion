@@ -15,7 +15,7 @@ test("connects a character through PKCE and fetches live skills without retainin
   const accessToken = await new SignJWT({
     aud: [clientId, "EVE Online"],
     name: "Synthetic Capsuleer",
-    scp: ["esi-skills.read_skills.v1"],
+    scp: ["publicData", "esi-skills.read_skills.v1"],
   })
     .setProtectedHeader({ alg: "RS256", kid: "integration-test-key" })
     .setIssuer("https://login.eveonline.com")

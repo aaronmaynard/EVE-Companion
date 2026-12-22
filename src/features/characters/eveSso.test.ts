@@ -38,7 +38,7 @@ describe("EVE SSO callback", () => {
     const accessToken = await new SignJWT({
       aud: [clientId, "EVE Online"],
       name: "Synthetic Capsuleer",
-      scp: ["esi-skills.read_skills.v1"],
+      scp: ["publicData", "esi-skills.read_skills.v1"],
     })
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
       .setIssuer("https://login.eveonline.com")
@@ -97,5 +97,43 @@ describe("EVE SSO callback", () => {
       ([input]) => String(input) === "https://login.eveonline.com/v2/oauth/token",
     );
     expect(String(tokenRequest?.[1]?.body)).toContain("code_verifier=pkce-verifier");
+
+    const tokenWithUnexpectedScope = await new SignJWT({
+      aud: [clientId, "EVE Online"],
+      name: "Synthetic Capsuleer",
+      scp: [
+        "publicData",
+        "esi-skills.read_skills.v1",
+        "esi-wallet.read_character_wallet.v1",
+      ],
+    })
+      .setProtectedHeader({ alg: "RS256", kid: "test-key" })
+      .setIssuer("https://login.eveonline.com")
+      .setSubject("CHARACTER:EVE:123456")
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .sign(privateKey);
+
+    sessionStorage.setItem(
+      callbackKey,
+      JSON.stringify({ code: "second-one-time-code", state: "second-expected" }),
+    );
+    sessionStorage.setItem(stateKey, "second-expected");
+    sessionStorage.setItem(verifierKey, "second-pkce-verifier");
+    sessionStorage.setItem(flowKey, "1");
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === "https://login.eveonline.com/v2/oauth/token") {
+        return new Response(
+          JSON.stringify({
+            access_token: tokenWithUnexpectedScope,
+            token_type: "Bearer",
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+
+    await expect(consumeEveSsoCallback()).rejects.toThrow("unexpected permissions");
   });
 });

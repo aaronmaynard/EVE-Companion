@@ -4,6 +4,7 @@ const clientId = "8073f6b88ac24b3e844762dcea0c4e31";
 const metadataUrl = "https://login.eveonline.com/.well-known/oauth-authorization-server";
 const trustedSsoIssuer = "https://login.eveonline.com";
 const requiredScope = "esi-skills.read_skills.v1";
+const allowedScopes = new Set([requiredScope, "publicData"]);
 const flowKey = "ecmc:sso:app-flow";
 const callbackKey = "ecmc:sso:app-callback";
 const stateKey = "ecmc:sso:app-state";
@@ -187,7 +188,11 @@ async function validateAccessToken(accessToken: string, metadata: SsoMetadata): 
     throw new Error("The EVE SSO token did not include an expiration time.");
   }
   const scopes = payload.scp;
-  if (!Array.isArray(scopes) || scopes.length !== 1 || scopes[0] !== requiredScope) {
+  if (
+    !Array.isArray(scopes) ||
+    !scopes.includes(requiredScope) ||
+    scopes.some((scope) => typeof scope !== "string" || !allowedScopes.has(scope))
+  ) {
     throw new Error("The EVE SSO token granted unexpected permissions.");
   }
 
