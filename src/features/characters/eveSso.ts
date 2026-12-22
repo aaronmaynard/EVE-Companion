@@ -193,14 +193,10 @@ async function validateAccessToken(accessToken: string, metadata: SsoMetadata): 
     !scopes.includes(requiredScope) ||
     scopes.some((scope) => typeof scope !== "string" || !allowedScopes.has(scope))
   ) {
-    const additionalScopes = Array.isArray(scopes)
-      ? [...new Set(scopes.filter((scope): scope is string =>
-          typeof scope === "string" && !allowedScopes.has(scope),
-        ))]
-      : [];
-    const details =
-      additionalScopes.length > 0 ? `: ${additionalScopes.join(", ")}` : ".";
-    throw new Error(`The EVE SSO token granted unexpected permissions${details}`);
+    const details = Array.isArray(scopes)
+      ? `Granted scopes: ${scopes.map((scope) => typeof scope === "string" ? scope : "[non-string]").join(", ") || "(none)"}.`
+      : `The scp claim is ${scopes === undefined ? "missing" : `not an array (${typeof scopes})`}.`;
+    throw new Error(`The EVE SSO token granted unexpected permissions. ${details}`);
   }
 
   return {

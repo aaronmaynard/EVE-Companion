@@ -135,7 +135,7 @@ describe("EVE SSO callback", () => {
     });
 
     await expect(consumeEveSsoCallback()).rejects.toThrow(
-      "unexpected permissions: esi-wallet.read_character_wallet.v1",
+      "Granted scopes: publicData, esi-skills.read_skills.v1, esi-wallet.read_character_wallet.v1.",
     );
   });
 });
