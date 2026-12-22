@@ -41,7 +41,7 @@ describe("EVE SSO callback", () => {
       scp: ["esi-skills.read_skills.v1"],
     })
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
-      .setIssuer("https://login.eveonline.com/")
+      .setIssuer("https://login.eveonline.com")
       .setSubject("CHARACTER:EVE:123456")
       .setIssuedAt()
       .setExpirationTime("5m")
@@ -60,6 +60,7 @@ describe("EVE SSO callback", () => {
       if (url === "https://login.eveonline.com/.well-known/oauth-authorization-server") {
         return new Response(
           JSON.stringify({
+            issuer: "https://login.eveonline.com",
             authorization_endpoint: "https://login.eveonline.com/v2/oauth/authorize",
             token_endpoint: "https://login.eveonline.com/v2/oauth/token",
             jwks_uri: "https://login.eveonline.com/oauth/jwks",

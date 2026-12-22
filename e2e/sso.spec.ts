@@ -18,7 +18,7 @@ test("connects a character through PKCE and fetches live skills without retainin
     scp: ["esi-skills.read_skills.v1"],
   })
     .setProtectedHeader({ alg: "RS256", kid: "integration-test-key" })
-    .setIssuer("https://login.eveonline.com/")
+    .setIssuer("https://login.eveonline.com")
     .setSubject("CHARACTER:EVE:123456")
     .setIssuedAt()
     .setExpirationTime("5m")
@@ -30,6 +30,7 @@ test("connects a character through PKCE and fetches live skills without retainin
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({
+          issuer: "https://login.eveonline.com",
           authorization_endpoint: "https://login.eveonline.com/v2/oauth/authorize",
           token_endpoint: "https://login.eveonline.com/v2/oauth/token",
           jwks_uri: "https://login.eveonline.com/oauth/jwks",

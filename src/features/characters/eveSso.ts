@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const clientId = "8073f6b88ac24b3e844762dcea0c4e31";
 const metadataUrl = "https://login.eveonline.com/.well-known/oauth-authorization-server";
+const trustedSsoIssuer = "https://login.eveonline.com";
 const requiredScope = "esi-skills.read_skills.v1";
 const flowKey = "ecmc:sso:app-flow";
 const callbackKey = "ecmc:sso:app-callback";
@@ -17,6 +18,7 @@ export interface EveCharacterSession {
 }
 
 interface SsoMetadata {
+  readonly issuer: string;
   readonly authorizationEndpoint: URL;
   readonly tokenEndpoint: URL;
   readonly jwksUri: URL;
@@ -66,7 +68,12 @@ async function getSsoMetadata(): Promise<SsoMetadata> {
     throw new Error("EVE SSO discovery returned an invalid response.");
   }
   const methods = payload.code_challenge_methods_supported;
+  const issuer = requiredString(payload, "issuer");
+  if (issuer !== trustedSsoIssuer) {
+    throw new Error("EVE SSO metadata returned an untrusted issuer.");
+  }
   ssoMetadataCache = {
+    issuer,
     authorizationEndpoint: trustedSsoUrl(requiredString(payload, "authorization_endpoint")),
     tokenEndpoint: trustedSsoUrl(requiredString(payload, "token_endpoint")),
     jwksUri: trustedSsoUrl(requiredString(payload, "jwks_uri")),
@@ -160,7 +167,7 @@ async function validateAccessToken(accessToken: string, metadata: SsoMetadata): 
     jwksCache = createRemoteJWKSet(metadata.jwksUri);
   }
   const { payload } = await jwtVerify(accessToken, jwksCache, {
-    issuer: ["https://login.eveonline.com/", "login.eveonline.com"],
+    issuer: metadata.issuer,
     audience: clientId,
     requiredClaims: ["exp", "sub"],
   });
