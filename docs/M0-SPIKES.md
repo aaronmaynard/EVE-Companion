@@ -10,6 +10,8 @@ The complete SSO callback and authenticated ESI request are **not yet end-to-end
 
 `https://aaronmaynard.com/EVE-Companion/docs/spikes/m0/`
 
+The app owner reports that this exact URL is saved on the same client ID used by the spike, but EVE still rejects it. The mismatch source is unresolved; the authorization server's response is authoritative for the current configuration. Verify the saved application/client association or resolve the issue with EVE developer support before retrying.
+
 After the registered callback matches, a user must initiate the flow and consent in EVE SSO. Do not retry until the mismatch is resolved. Browser cache clearing does not address this server-side validation. Until a successful callback, browser CORS behavior for the SSO token exchange and authenticated ESI request remains unverified. The EVE client ID in the page is public; no client secret or token is present.
 
 ## Static Data Export
