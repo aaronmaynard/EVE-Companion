@@ -1,9 +1,9 @@
-# Kehlstein: Project Scope, revision 2.0 (22 December 2026)
+# Eagle Company's Mobile Companion: Project Scope, revision 2.1 (22 December 2026)
 
-Replaces revision 1.0 (14 December).
+Replaces revision 2.0 (22 December 2026), which replaced revision 1.0 (14 December).
 
 ## Product
-Unofficial, mobile-first EVE Online companion PWA. Installable, no app store, hosted on GitHub Pages, no backend in the first release. **Read-only**: nothing starts, delivers, accepts or changes anything in game. No automation of the game.
+Eagle Company's Mobile Companion is an unofficial, mobile-first EVE Online companion PWA. Installable, no app store, hosted on GitHub Pages, no backend in the first release. **Read-only**: nothing starts, delivers, accepts or changes anything in game. No automation of the game.
 
 ## Release scope
 In: app shell, PWA, UI components, deterministic demo data, Wallet, Planetary Industry (PI), PI simulator, industry job lists, courier contracts, mining ledger, Characters, in-app alerts, Settings, tests, docs.
