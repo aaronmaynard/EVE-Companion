@@ -12,6 +12,7 @@ npm run dev
 ```
 
 The app is served under `/EVE-Companion/`, matching the GitHub Pages project path.
+Pushes to the `live` branch run the checks above and deploy the built `dist` directory to GitHub Pages.
 
 ```sh
 npm run typecheck
