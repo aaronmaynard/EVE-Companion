@@ -23,3 +23,7 @@ npm run test:e2e
 ```
 
 The E2E tests use the production build and verify responsive navigation and offline app-shell loading.
+
+## Demo data
+
+The M2 data layer provides deterministic synthetic records through typed, read-only repositories: two demo accounts, four characters, one corporation, and five varied colonies. Records are marked `source: "demo"`; they do not contain real player data and the demo adapter makes no SSO or ESI requests. The models and adapter live in `src/domain` and `src/data/demo`.
