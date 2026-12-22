@@ -6,13 +6,9 @@ The static browser spike is at [`docs/spikes/m0/`](spikes/m0/). It uses the publ
 
 On 22 December 2026, a browser page served from `https://aaronmaynard.com/EVE-Companion/` successfully fetched the public ESI Base Metals type record (HTTP 200) and EVE SSO OAuth discovery metadata (HTTP 200, PKCE S256 advertised). The ESI skills endpoint path was also checked against ESI and returned HTTP 401 without authorization, as expected for an authenticated route.
 
-The complete SSO callback and authenticated ESI request are **not yet end-to-end verified**. Three browser sign-in attempts reached EVE's authorization endpoint, including one after a one-minute wait, and each returned `invalid_request`: the redirect URL did not match a configured value. No authorization code or token was issued, and no character data was requested. The configured callback must exactly match this URI, including its scheme, host, path, and trailing slash; the read-only skills scope must also be allowed:
+The first three browser sign-in attempts reached EVE's authorization endpoint, including one after a one-minute wait, and returned `invalid_request` because the redirect URL did not match a configured value. In a later run, the app owner reports completing sign-in, selecting a character, and seeing the page report: `PASS: PKCE sign-in and authenticated ESI request succeeded. ESI returned 161 skill records (HTTP 200).` This confirms the end-to-end flow from their browser; the Copilot browser canvas still showed the earlier failed authorization request, so that successful run was not independently observed here.
 
-`https://aaronmaynard.com/EVE-Companion/docs/spikes/m0/`
-
-The app owner reports that this exact URL is saved on the same client ID used by the spike, but EVE still rejects it. The mismatch source is unresolved; the authorization server's response is authoritative for the current configuration. Verify the saved application/client association or resolve the issue with EVE developer support before retrying.
-
-After the registered callback matches, a user must initiate the flow and consent in EVE SSO. Do not retry until the mismatch is resolved. Browser cache clearing does not address this server-side validation. Until a successful callback, browser CORS behavior for the SSO token exchange and authenticated ESI request remains unverified. The EVE client ID in the page is public; no client secret or token is present.
+The successful run used the published redirect URI `https://aaronmaynard.com/EVE-Companion/docs/spikes/m0/` and the read-only `esi-skills.read_skills.v1` scope. The page displays only the skill-record count and does not persist the access token or character data. The EVE client ID in the page is public; no client secret or token is present.
 
 ## Static Data Export
 
@@ -54,6 +50,6 @@ Record capture time, planet type, pin type and state, link capacities, routes, s
 - [EVE SSO documentation](https://developers.eveonline.com/docs/services/sso/) and [OAuth discovery metadata](https://login.eveonline.com/.well-known/oauth-authorization-server)
 - [ESI overview](https://developers.eveonline.com/docs/services/esi/overview/) and [API Explorer](https://developers.eveonline.com/api-explorer)
 - [SDE documentation](https://developers.eveonline.com/docs/services/static-data/) and [verified SDE release](https://sde.evetech.net/tranquility/20261217T111834Z/)
-- Three browser sign-in attempts, including one after a one-minute wait — EVE SSO rejected the redirect URI before issuing an authorization code.
+- App owner reported successful browser PKCE sign-in, character selection, and authenticated ESI response: HTTP 200, 161 skill records.
 - `python -m unittest discover -s tools -p 'test_*.py' -v` — 3 focused importer tests passed.
 - `python tools\import_sde.py --output "$env:TEMP\planetary-sde.json"` — completed; all P0-P4 tiers populated and 68 schematics imported.
