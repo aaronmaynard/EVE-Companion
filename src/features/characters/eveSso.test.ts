@@ -134,6 +134,8 @@ describe("EVE SSO callback", () => {
       throw new Error(`Unexpected request: ${String(input)}`);
     });
 
-    await expect(consumeEveSsoCallback()).rejects.toThrow("unexpected permissions");
+    await expect(consumeEveSsoCallback()).rejects.toThrow(
+      "unexpected permissions: esi-wallet.read_character_wallet.v1",
+    );
   });
 });

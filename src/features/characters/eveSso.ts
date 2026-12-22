@@ -193,7 +193,14 @@ async function validateAccessToken(accessToken: string, metadata: SsoMetadata): 
     !scopes.includes(requiredScope) ||
     scopes.some((scope) => typeof scope !== "string" || !allowedScopes.has(scope))
   ) {
-    throw new Error("The EVE SSO token granted unexpected permissions.");
+    const additionalScopes = Array.isArray(scopes)
+      ? [...new Set(scopes.filter((scope): scope is string =>
+          typeof scope === "string" && !allowedScopes.has(scope),
+        ))]
+      : [];
+    const details =
+      additionalScopes.length > 0 ? `: ${additionalScopes.join(", ")}` : ".";
+    throw new Error(`The EVE SSO token granted unexpected permissions${details}`);
   }
 
   return {
