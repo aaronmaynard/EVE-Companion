@@ -1,11 +1,10 @@
 .page {
-  display: grid;
-  gap: 1rem;
+  min-width: 0;
   color: var(--color-text);
 }
 
 .header {
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.75rem;
 }
 
 .eyebrow {
@@ -19,26 +18,23 @@
 
 .pageTitle {
   margin: 0;
-  font-size: clamp(1.7rem, 4vw, 2.3rem);
+  font-size: clamp(1.7rem, 4vw, 2.2rem);
   font-weight: 500;
-  line-height: 1.2;
 }
 
 .pageDescription,
-.mutedCopy,
-.emptyState,
-.reconciliationNote {
+.message,
+.empty,
+.ownerLine {
   color: var(--color-muted);
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 .pageDescription {
-  max-width: 46rem;
-  margin: 0.55rem 0 0;
+  margin: 0.45rem 0 0;
 }
 
 .backLink,
-.cardAction,
 .connectLink {
   display: inline-flex;
   min-height: 2.75rem;
@@ -47,414 +43,211 @@
   text-decoration: none;
 }
 
-.backLink {
-  width: fit-content;
-}
-
-.demoNotice {
-  margin: 0;
-  border-left: 3px solid var(--color-focus);
-  background: var(--color-surface);
-  color: var(--color-text);
-  line-height: 1.5;
-  padding: 0.75rem 0.85rem;
-}
-
-.filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0.75rem;
-}
-
-.filters label {
-  display: grid;
-  gap: 0.35rem;
-  color: var(--color-muted);
-  font-size: 0.82rem;
-}
-
-.filters select {
-  width: 100%;
-  min-height: 2.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0;
-  background: var(--color-surface);
-  color: var(--color-text);
-  padding: 0.45rem 0.55rem;
-}
-
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 0.65rem;
-}
-
-.metric,
-.panel,
-.characterCard,
-.colonyCard,
-.pinCard {
+.window {
   min-width: 0;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
+  margin-bottom: 0.65rem;
+  padding: 0.65rem;
 }
 
-.metric {
-  display: flex;
-  min-height: 6rem;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.35rem;
-  padding: 0.8rem;
+.window > h2,
+.windowHeading h2 {
+  margin: -0.65rem -0.65rem 0.5rem;
+  border-left: 2px solid var(--color-accent);
+  background: #15181a;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.95rem;
+  font-weight: 500;
 }
 
-.metric span,
-.metric small {
+.window > h2 span {
+  float: right;
   color: var(--color-muted);
   font-size: 0.78rem;
 }
 
-.metric strong {
-  overflow-wrap: anywhere;
-  font-size: clamp(0.95rem, 2.3vw, 1.3rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-
-.panel,
-.characterCard,
-.colonyCard,
-.pinCard {
-  padding: 0.9rem;
-}
-
-.sectionTitle {
-  margin: 0 0 0.7rem;
-  font-size: 1.05rem;
-  font-weight: 500;
-}
-
-.priceNote,
-.mutedCopy {
-  margin: 0.35rem 0 0.75rem;
-  font-size: 0.82rem;
-}
-
-.priceNote strong {
-  color: var(--color-text);
-  font-weight: 500;
-}
-
-.tableScroller {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--color-border);
-}
-
-.inventoryTable {
-  width: 100%;
-  min-width: 27rem;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-  text-align: left;
-}
-
-.inventoryTable th,
-.inventoryTable td {
-  border-bottom: 1px solid var(--color-border);
-  padding: 0.65rem 0.7rem;
-}
-
-.inventoryTable thead th {
-  color: var(--color-muted);
-  font-weight: 500;
-}
-
-.inventoryTable tbody tr:last-child th,
-.inventoryTable tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.inventoryTable tbody th {
-  font-weight: 500;
-}
-
-.numericCell {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.emptyState,
-.reconciliationNote {
-  margin: 0;
-  font-size: 0.85rem;
-}
-
-.characterGrid,
-.colonyGrid,
-.pinGrid {
+.characterList,
+.planetList,
+.recordList {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: 0.65rem;
 }
 
-.characterCard,
-.colonyCard,
-.pinCard {
+.characterTile,
+.planetTile {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.cardLink,
-.colonyLink {
-  display: flex;
-  min-height: 2.75rem;
+  min-width: 0;
+  min-height: 4rem;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.65rem;
-  color: var(--color-accent);
+  gap: 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  padding: 0.45rem 0.2rem;
   text-decoration: none;
 }
 
-.cardLink span,
-.characterCard p,
-.colonyCard p,
-.pinValue {
-  color: var(--color-muted);
-  font-size: 0.82rem;
+.characterTile:last-child,
+.planetTile:last-child {
+  border-bottom: 0;
 }
 
-.characterCard p,
-.colonyCard p,
-.pinValue {
-  margin: 0;
+.characterTile:hover,
+.planetTile:hover {
+  background: #17262a;
 }
 
-.colonyLink {
-  min-height: 2.75rem;
-  border-top: 1px solid var(--color-border);
-}
-
-.healthBadge,
-.pinStatus {
-  display: inline-flex;
-  min-height: 1.65rem;
-  align-items: center;
+.characterIcon,
+.planetIcon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 2.5rem;
+  place-items: center;
   border: 1px solid var(--color-border);
-  padding: 0.12rem 0.45rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: capitalize;
+  color: var(--color-accent);
+  font-size: 1.1rem;
+}
+
+.planetInfo {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 0.1rem;
+}
+
+.planetInfo strong,
+.planetInfo small {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.healthcritical,
-.pinexpired {
-  border-color: #ff9a8f;
-  color: #ffb4a9;
-}
-
-.healthwarning,
-.pinpaused {
-  border-color: var(--color-focus);
-  color: var(--color-focus);
-}
-
-.healthstale {
-  border-color: #bdccce;
-  color: #bdccce;
-}
-
-.healthhealthy,
-.pinactive {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.warningList {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.warningList li {
-  display: grid;
-  gap: 0.2rem;
-  border-top: 1px solid var(--color-border);
-  padding: 0.55rem 0;
-  font-size: 0.82rem;
-}
-
-.warningList li:first-child {
-  border-top: 0;
-}
-
-.warningList strong {
-  font-weight: 500;
-}
-
-.warningList span {
-  color: var(--color-muted);
-}
-
-.pinStatusList {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 0.35rem;
-  margin: 0.45rem 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pinStatusItem {
-  display: flex;
-  min-height: 2.25rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem;
-  color: var(--color-muted);
-  font-size: 0.77rem;
-}
-
-.timer {
-  color: var(--color-text) !important;
-  font-variant-numeric: tabular-nums;
-}
-
-.cardAction {
-  width: fit-content;
-}
-
-.sectionHeading,
-.cardHeading,
-.capacityHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.sectionHeading {
-  margin-bottom: 0.5rem;
-}
-
-.sectionHeading .sectionTitle {
-  margin: 0;
-}
-
-.sectionHeading output {
-  color: var(--color-accent);
-  font-variant-numeric: tabular-nums;
-}
-
-.rangeLabel {
-  display: block;
-  margin-bottom: 0.25rem;
-  color: var(--color-muted);
-  font-size: 0.82rem;
-}
-
-.forecastRange {
-  width: 100%;
-  min-height: 2.75rem;
-  accent-color: var(--color-accent);
-}
-
-.detailList {
-  display: grid;
-  gap: 0.3rem;
-  margin: 0.2rem 0;
-  font-size: 0.8rem;
-}
-
-.detailList div {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.detailList dt {
-  color: var(--color-muted);
-}
-
-.detailList dd {
-  margin: 0;
-  text-align: right;
-}
-
-.capacity {
-  display: grid;
-  gap: 0.35rem;
-  margin-top: 0.25rem;
-}
-
-.capacityHeading {
-  align-items: baseline;
+.planetInfo small {
   color: var(--color-muted);
   font-size: 0.75rem;
 }
 
-.capacityHeading span:last-child {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.capacityTrack {
-  appearance: none;
-  width: 100%;
-  height: 0.45rem;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  background: var(--color-background);
-}
-
-.capacityTrack::-webkit-progress-bar {
-  background: var(--color-background);
-}
-
-.capacityTrack::-webkit-progress-value {
-  background: var(--color-accent);
-}
-
-.capacityTrack::-moz-progress-bar {
-  background: var(--color-accent);
-}
-
-.launchPrompt {
-  margin: 0;
-  border-left: 2px solid var(--color-focus);
-  color: var(--color-focus);
-  font-size: 0.78rem;
-  line-height: 1.4;
-  padding-left: 0.5rem;
-}
-
-.loading,
-.error {
+.chevron {
+  flex: 0 0 auto;
   color: var(--color-muted);
-  line-height: 1.6;
+  font-size: 1.35rem;
+}
+
+.windowHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  margin: 0 0 0.65rem;
+  padding: 0.65rem;
+}
+
+.windowHeading h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.windowHeading label {
+  display: grid;
+  min-width: 8rem;
+  gap: 0.2rem;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+.windowHeading select {
+  min-height: 2.75rem;
+  border: 1px solid var(--color-border);
+  background: #111719;
+  color: var(--color-text);
+  padding: 0.4rem;
+}
+
+.ownerLine {
+  margin: 0.45rem 0;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.planetSummary,
+.record dl {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0;
+}
+
+.planetSummary div,
+.record dl div {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 0.8fr) minmax(0, 1.2fr);
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.planetSummary dt,
+.record dt {
+  color: var(--color-muted);
+}
+
+.planetSummary dd,
+.record dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.record {
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.55rem 0.15rem;
+}
+
+.record:last-child {
+  border-bottom: 0;
+}
+
+.record h3 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.message,
+.empty {
+  margin: 0.55rem 0;
+  font-size: 0.85rem;
 }
 
 .error {
   color: #ffb4a9;
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 40rem) {
-  .inventoryTable {
-    font-size: 0.75rem;
+.error a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--color-accent);
+}
+
+.warning {
+  border-left: 2px solid #e8ad4a;
+  background: #261e10;
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.6rem;
+  color: #f0cf91;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 30rem) {
+  .windowHeading {
+    align-items: stretch;
+    flex-direction: column;
   }
 
-  .inventoryTable th,
-  .inventoryTable td {
-    padding: 0.55rem 0.45rem;
-  }
-
-  .pinGrid,
-  .colonyGrid {
-    grid-template-columns: 1fr;
+  .windowHeading label {
+    width: 100%;
   }
 }

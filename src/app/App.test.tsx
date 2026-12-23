@@ -32,6 +32,6 @@ describe("M1 application shell", () => {
     await user.click(screen.getByRole("link", { name: "Industry" }));
 
     expect(screen.getByRole("heading", { name: "Industry", level: 1 })).toBeVisible();
-    expect(screen.getByText(/Active industry jobs reported by ESI/)).toBeVisible();
+    expect(screen.getByText(/Active jobs grouped by activity using the ESI job activity value/)).toBeVisible();
   });
 });

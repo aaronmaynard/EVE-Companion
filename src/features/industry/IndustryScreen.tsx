@@ -14,12 +14,21 @@ export function IndustryScreen() {
       <div className={styles.groups}>
         <section aria-labelledby="production-title" className={styles.group}>
           <h2 id="production-title">Production</h2>
-          <p>Active industry jobs reported by ESI.</p>
+          <p>Active jobs grouped by activity using the ESI job activity value.</p>
           <nav aria-label="Industry job activities" className={styles.links}>
-            <Link className={styles.featureLink} to="/industry/jobs/manufacturing">
-              Industry jobs
-              <span>Activity, status, facility, blueprint, and dates returned by ESI</span>
-            </Link>
+            {[
+              ["All industry jobs", "all"],
+              ["Manufacturing", "manufacturing"],
+              ["Research", "research"],
+              ["Copying", "copying"],
+              ["Invention", "invention"],
+              ["Reactions", "reactions"],
+            ].map(([label, activity]) => (
+              <Link className={styles.featureLink} key={activity} to={`/industry/jobs/${activity}`}>
+                {label}
+                <span>ESI-reported active jobs</span>
+              </Link>
+            ))}
           </nav>
         </section>
         <section aria-labelledby="hauling-title" className={styles.group}>

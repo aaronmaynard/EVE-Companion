@@ -9,7 +9,7 @@ test("PI screen shows only live data and fits mobile and desktop widths", async 
     await page.goto("./industry/pi");
     await expect(page.getByRole("heading", { name: "Planetary industry", level: 1 })).toBeVisible();
     await expect(page.getByText(/No characters are connected/)).toBeVisible();
-    await expect(page.getByText(/production forecasts and market estimates are not shown/)).toBeVisible();
+    await expect(page.getByText(/No inferred colony map or production forecast/)).toBeVisible();
     await expect(page.getByText(/Synthetic/i)).toHaveCount(0);
     const hasHorizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

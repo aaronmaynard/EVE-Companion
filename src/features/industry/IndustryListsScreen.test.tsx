@@ -20,9 +20,9 @@ describe("industry screens", () => {
   it("links to ESI-backed activity screens", () => {
     renderIndustry("/industry");
 
-    expect(screen.getByRole("link", { name: /Industry jobs/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /All industry jobs/ })).toHaveAttribute(
       "href",
-      "/industry/jobs/manufacturing",
+      "/industry/jobs/all",
     );
     expect(screen.getByRole("link", { name: /Courier contracts/ })).toHaveAttribute(
       "href",

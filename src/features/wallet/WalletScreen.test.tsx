@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppServicesProvider } from "../../app/services";
@@ -68,12 +69,34 @@ describe("wallet screens", () => {
       },
       async loadPanel() {
         return {
-          records: [{
-            title: "Character wallet",
-            kind: "wallet",
-            ownerType: "character",
-            entries: [{ label: "Balance", value: "123.45 ISK" }],
-          }],
+          records: [
+            {
+              title: "Character wallet",
+              kind: "wallet",
+              ownerType: "character",
+              groupId: "101",
+              recordId: "101:wallet",
+              amountHundredths: 12345n,
+              entries: [{ label: "Balance", value: "123.45 ISK" }],
+            },
+            {
+              title: "Journal entry 17",
+              kind: "journal",
+              ownerType: "character",
+              groupId: "101",
+              recordId: "17",
+              amountHundredths: -500n,
+              entries: [
+                { label: "Date", value: "2026-01-01T00:00:00Z" },
+                { label: "Type", value: "market_transaction" },
+                { label: "Description", value: "Test sale" },
+                { label: "Amount", value: "−5.00 ISK" },
+                { label: "First party ID", value: "101" },
+                { label: "Second party ID", value: "202" },
+                { label: "Context ID", value: "303" },
+              ],
+            },
+          ],
           warnings: [],
           source: "esi",
           observedAt: "2026-01-01T00:00:00.000Z",
@@ -83,8 +106,14 @@ describe("wallet screens", () => {
 
     renderWallet(characterDetails);
 
-    expect(await screen.findByText("123.45 ISK")).toBeVisible();
-    expect(screen.getByText("Test Corp [TEST]")).toBeVisible();
+    expect((await screen.findAllByText("123.45 ISK")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Test Character")).toBeVisible();
+    expect(screen.getByText("Total reported")).toBeVisible();
+    expect(screen.getByText("Test sale")).toBeVisible();
+
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Transactions" }));
+    expect(await screen.findByRole("heading", { name: "market transaction" })).toBeVisible();
+    expect(screen.getByText("−5.00 ISK")).toBeVisible();
   });
 
   it("reports an expired or invalid saved session instead of fabricating wallet data", async () => {

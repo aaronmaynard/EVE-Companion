@@ -104,8 +104,11 @@ export interface CharacterDetailRecord {
     | "customs-office"
     | "other";
   readonly groupId?: string;
+  readonly recordId?: string;
   readonly activityId?: number;
   readonly ownerType?: "character" | "corporation";
+  readonly divisionId?: number;
+  readonly amountHundredths?: bigint;
 }
 
 export interface CharacterDetailPanelContent {

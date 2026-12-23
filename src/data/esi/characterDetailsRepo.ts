@@ -58,7 +58,16 @@ function entries(fields: readonly (readonly [string, unknown])[]): CharacterDeta
 function record(
   title: string,
   fields: readonly (readonly [string, unknown])[],
-  metadata: Pick<CharacterDetailRecord, "kind" | "groupId" | "activityId" | "ownerType"> = {},
+  metadata: Pick<
+    CharacterDetailRecord,
+    | "kind"
+    | "groupId"
+    | "recordId"
+    | "activityId"
+    | "ownerType"
+    | "divisionId"
+    | "amountHundredths"
+  > = {},
 ): CharacterDetailRecord {
   return { ...metadata, title, entries: entries(fields) };
 }
@@ -233,10 +242,17 @@ async function loadWallets(
       token,
       signal,
     );
+    const balanceHundredths = toHundredths(balance, "character wallet balance");
     return [record(
       "Character wallet",
-      [["Balance", isk(balance, "character wallet balance")]],
-      { kind: "wallet", groupId: characterId, ownerType: "character" },
+      [["Balance", formatIsk(balanceHundredths)]],
+      {
+        kind: "wallet",
+        groupId: characterId,
+        recordId: `${characterId}:wallet`,
+        ownerType: "character",
+        amountHundredths: balanceHundredths,
+      },
     )];
   });
   const personalJournal = await capture("Character wallet journal", signal, async () => {
@@ -246,15 +262,28 @@ async function loadWallets(
       signal,
     );
     const journal = pages.flatMap((page) => requireRecords(page, "character wallet journal"));
-    return journal.map((entry) => record(`Journal entry ${display(entry.id)}`, [
-      ["Date", entry.date],
-      ["Type", entry.ref_type],
-      ["Description", entry.description],
-      ["Amount", isk(entry.amount, "wallet journal amount")],
-      ["First party ID", entry.first_party_id],
-      ["Second party ID", entry.second_party_id],
-      ["Context ID", entry.context_id],
-    ], { kind: "journal", groupId: characterId, ownerType: "character" }));
+    return journal.map((entry) => {
+      const amountHundredths = toHundredths(entry.amount, "wallet journal amount");
+      return record(
+        `Journal entry ${display(entry.id)}`,
+        [
+          ["Date", entry.date],
+          ["Type", entry.ref_type],
+          ["Description", entry.description],
+          ["Amount", formatIsk(amountHundredths)],
+          ["First party ID", entry.first_party_id],
+          ["Second party ID", entry.second_party_id],
+          ["Context ID", entry.context_id],
+        ],
+        {
+          kind: "journal",
+          groupId: characterId,
+          recordId: String(entry.id),
+          ownerType: "character",
+          amountHundredths,
+        },
+      );
+    });
   });
   if (corporationId === null) return mergePanels([personalBalance, personalJournal]);
 
@@ -275,7 +304,14 @@ async function loadWallets(
           ["Division", division],
           ["Balance", isk(wallet.balance, "corporation wallet balance")],
         ],
-        { kind: "wallet", groupId: corporationId, ownerType: "corporation" },
+        {
+          kind: "wallet",
+          groupId: corporationId,
+          recordId: `${corporationId}:division:${division}`,
+          divisionId: division,
+          ownerType: "corporation",
+          amountHundredths: toHundredths(wallet.balance, "corporation wallet balance"),
+        },
       );
     });
   });
@@ -291,7 +327,12 @@ async function loadWallets(
       record(
         `Wallet division ${display(division.division)}`,
         [["Name", division.name]],
-        { kind: "wallet", groupId: corporationId, ownerType: "corporation" },
+        {
+          kind: "other",
+          groupId: corporationId,
+          divisionId: typeof division.division === "number" ? division.division : undefined,
+          ownerType: "corporation",
+        },
       ),
     );
   });
@@ -320,7 +361,14 @@ async function loadWallets(
             ["Second party ID", entry.second_party_id],
             ["Context ID", entry.context_id],
           ],
-          { kind: "journal", groupId: corporationId, ownerType: "corporation" },
+          {
+            kind: "journal",
+            groupId: corporationId,
+            recordId: String(entry.id),
+            divisionId: division,
+            ownerType: "corporation",
+            amountHundredths: toHundredths(entry.amount, "corporation wallet journal amount"),
+          },
         ));
       },
     ));
@@ -426,13 +474,23 @@ function contractRecord(
       ["Title", contract.title],
       ["Start location ID", contract.start_location_id],
       ["End location ID", contract.end_location_id],
+      ["Issued by ID", contract.issuer_id],
+      ["Assigned to ID", contract.assignee_id],
+      ["Accepted by ID", contract.acceptor_id],
       ["Reward", isk(contract.reward, "contract reward")],
       ["Collateral", isk(contract.collateral, "contract collateral")],
       ["Volume m³", contract.volume],
       ["Issued", contract.date_issued],
+      ["Accepted", contract.date_accepted],
+      ["Completed", contract.date_completed],
       ["Expires", contract.date_expired],
     ],
-    { kind: "contract", groupId, ownerType },
+    {
+      kind: "contract",
+      groupId,
+      recordId: String(contract.contract_id),
+      ownerType,
+    },
   );
 }
 
@@ -484,6 +542,7 @@ function jobRecord(
     {
       kind: "job",
       groupId,
+      recordId: String(job.job_id),
       ownerType,
       activityId: typeof job.activity_id === "number" ? job.activity_id : undefined,
     },

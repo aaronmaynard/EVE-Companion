@@ -18,7 +18,7 @@ describe("planetary industry screen", () => {
 
     expect(await screen.findByRole("heading", { name: "Planetary industry" })).toBeVisible();
     expect(await screen.findByText(/No characters are connected/)).toBeVisible();
-    expect(screen.getByText(/Colony layouts are observed data, not inferred maps/)).toBeVisible();
+    expect(screen.getByText(/No inferred colony map or production forecast/)).toBeVisible();
     expect(screen.queryByText(/Synthetic/i)).not.toBeInTheDocument();
   });
 });
