@@ -1,24 +1,14 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type {
-  CharacterRepo,
   CharacterSkillsRepo,
-  Clock,
   AlertRepo,
   CharacterDetailsRepo,
-  IndustryRepo,
-  PiRepo,
-  WalletRepo,
 } from "../data/ports/repositories";
 
 interface AppServices {
-  readonly characters: CharacterRepo;
   readonly characterSkills: CharacterSkillsRepo;
   readonly characterDetails: CharacterDetailsRepo;
-  readonly clock: Clock;
   readonly alerts: AlertRepo;
-  readonly industry: IndustryRepo;
-  readonly pi: PiRepo;
-  readonly wallets: WalletRepo;
 }
 
 const AppServicesContext = createContext<AppServices | null>(null);

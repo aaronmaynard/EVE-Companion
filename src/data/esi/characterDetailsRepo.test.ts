@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEsiCharacterDetailsRepo } from "./characterDetailsRepo";
 
-function jsonResponse(value: unknown, status = 200): Response {
+function jsonResponse(
+  value: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(value), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   });
 }
 
@@ -19,6 +23,21 @@ describe("ESI character details repository", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const { pathname } = new URL(String(input));
       if (pathname === "/latest/characters/101/wallet") return jsonResponse(1234.56);
+      if (pathname === "/latest/characters/101/wallet/journal") {
+        return jsonResponse([{
+          id: 17,
+          date: "2026-01-01T00:00:00.000Z",
+          ref_type: "player_trading",
+          description: "Test trade",
+          amount: -12.34,
+          first_party_id: 101,
+          second_party_id: 202,
+          context_id: 303,
+        }], 200, { "X-Pages": "1" });
+      }
+      if (pathname.includes("/wallets/") && pathname.endsWith("/journal")) {
+        return jsonResponse([], 200, { "X-Pages": "1" });
+      }
       if (pathname === "/latest/corporations/501/wallets") {
         return jsonResponse([{ division: 1, balance: 789.01 }]);
       }
@@ -42,6 +61,10 @@ describe("ESI character details repository", () => {
     );
 
     expect(panel.records.map(({ title }) => title)).toContain("Corporation wallet 1");
+    expect(panel.records.map(({ kind }) => kind)).toContain("journal");
+    expect(panel.records.flatMap(({ entries }) => entries).map(({ value }) => value)).toContain(
+      "−12.34 ISK",
+    );
     expect(panel.records.flatMap(({ entries }) => entries).map(({ value }) => value)).toContain(
       "1,234.56 ISK",
     );
@@ -51,6 +74,7 @@ describe("ESI character details repository", () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(
       expect.arrayContaining([
         expect.stringContaining("/characters/101/wallet"),
+        expect.stringContaining("/characters/101/wallet/journal"),
         expect.stringContaining("/corporations/501/wallets"),
         expect.stringContaining("/corporations/501/divisions"),
       ]),

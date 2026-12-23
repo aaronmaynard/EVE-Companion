@@ -54,6 +54,7 @@ export interface AlertRepo {
   savePreferences(preferences: AlertPreferences): Promise<void>;
   listAlerts(): Promise<readonly AppAlert[]>;
   upsertAlerts(candidates: readonly AlertCandidate[], createdAt: string): Promise<void>;
+  clearAlerts(): Promise<void>;
   reset(): Promise<void>;
 }
 
@@ -87,6 +88,24 @@ export interface CharacterDetailEntry {
 export interface CharacterDetailRecord {
   readonly title: string;
   readonly entries: readonly CharacterDetailEntry[];
+  readonly kind?:
+    | "wallet"
+    | "journal"
+    | "planet"
+    | "pin"
+    | "link"
+    | "route"
+    | "contract"
+    | "job"
+    | "mining"
+    | "extraction"
+    | "observer"
+    | "structure"
+    | "customs-office"
+    | "other";
+  readonly groupId?: string;
+  readonly activityId?: number;
+  readonly ownerType?: "character" | "corporation";
 }
 
 export interface CharacterDetailPanelContent {

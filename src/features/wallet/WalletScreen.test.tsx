@@ -1,108 +1,101 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppServicesProvider } from "../../app/services";
-import { createDemoRepositories } from "../../data/demo/createDemoRepositories";
 import { ApplicationRoutes } from "../../app/App";
+import type { CharacterDetailsRepo } from "../../data/ports/repositories";
+import { createTestServices } from "../../test/testServices";
+import type { EveCharacterSession } from "../characters/eveSso";
+import { readCharacterSessions, verifyCharacterSession } from "../characters/eveSso";
 
-function renderWallet(initialEntry = "/wallet") {
-  const demo = createDemoRepositories();
+vi.mock("../characters/eveSso", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../characters/eveSso")>();
+  return {
+    ...actual,
+    readCharacterSessions: vi.fn(() => []),
+    verifyCharacterSession: vi.fn(async (session: EveCharacterSession) => session),
+  };
+});
+
+const session: EveCharacterSession = {
+  characterId: "101",
+  characterName: "Test Character",
+  expiresAt: Date.now() + 60_000,
+  accessToken: "test-token",
+};
+
+function renderWallet(characterDetails?: CharacterDetailsRepo) {
   return render(
-    <AppServicesProvider
-      services={{
-        characters: demo.characters,
-        characterSkills: {
-          async getCharacterSkills() {
-            return { skillCount: 0, totalSkillPoints: 0 };
-          },
-        },
-        characterDetails: {
-          async getProfile(characterId) {
-            return {
-              characterId,
-              characterName: "Test Character",
-              corporationId: null,
-              corporationName: null,
-              corporationTicker: null,
-              warnings: [],
-              source: "esi",
-              observedAt: "2026-01-01T00:00:00.000Z",
-            };
-          },
-          async loadPanel() {
-            return {
-              records: [],
-              warnings: [],
-              source: "esi",
-              observedAt: "2026-01-01T00:00:00.000Z",
-            };
-          },
-        },
-        clock: { now: () => new Date("2026-12-22T22:39:00.000Z") },
-        industry: demo.industry,
-        alerts: demo.alerts,
-        pi: demo.pi,
-        wallets: demo.wallets,
-      }}
-    >
-      <MemoryRouter initialEntries={[initialEntry]}>
+    <AppServicesProvider services={createTestServices(characterDetails)}>
+      <MemoryRouter initialEntries={["/wallet"]}>
         <ApplicationRoutes />
       </MemoryRouter>
     </AppServicesProvider>,
   );
 }
 
+beforeEach(() => {
+  vi.mocked(readCharacterSessions).mockReturnValue([]);
+  vi.mocked(verifyCharacterSession).mockImplementation(async (storedSession) => storedSession);
+});
+
 describe("wallet screens", () => {
-  it("shows cent-precise combined balances and all seven corporation divisions", async () => {
+  it("does not display wallet demo data when no character is connected", async () => {
     renderWallet();
 
-    expect(await screen.findAllByText("14,183,318.98 ISK")).toHaveLength(2);
-    await userEvent.setup().click(screen.getByRole("tab", { name: "Wallets" }));
-    expect(screen.getByRole("heading", { name: "Corporation divisions" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Division 7" })).toBeVisible();
+    expect(await screen.findByText(/No characters are connected/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Connect a character" })).toHaveAttribute(
+      "href",
+      "/characters",
+    );
+    expect(screen.queryByText(/Demo data/)).not.toBeInTheDocument();
   });
 
-  it("combines transaction filters and virtualizes the 10,000-entry journal", async () => {
-    const user = userEvent.setup();
+  it("renders wallet data returned for a verified connected character", async () => {
+    vi.mocked(readCharacterSessions).mockReturnValue([session]);
+    const characterDetails: CharacterDetailsRepo = {
+      async getProfile(characterId) {
+        return {
+          characterId,
+          characterName: "Test Character",
+          corporationId: "501",
+          corporationName: "Test Corp",
+          corporationTicker: "TEST",
+          warnings: [],
+          source: "esi",
+          observedAt: "2026-01-01T00:00:00.000Z",
+        };
+      },
+      async loadPanel() {
+        return {
+          records: [{
+            title: "Character wallet",
+            kind: "wallet",
+            ownerType: "character",
+            entries: [{ label: "Balance", value: "123.45 ISK" }],
+          }],
+          warnings: [],
+          source: "esi",
+          observedAt: "2026-01-01T00:00:00.000Z",
+        };
+      },
+    };
+
+    renderWallet(characterDetails);
+
+    expect(await screen.findByText("123.45 ISK")).toBeVisible();
+    expect(screen.getByText("Test Corp [TEST]")).toBeVisible();
+  });
+
+  it("reports an expired or invalid saved session instead of fabricating wallet data", async () => {
+    vi.mocked(readCharacterSessions).mockReturnValue([session]);
+    vi.mocked(verifyCharacterSession).mockRejectedValue(
+      new Error("The saved character session has expired. Reconnect this character."),
+    );
+
     renderWallet();
-    await screen.findAllByText("14,183,318.98 ISK");
-    await user.click(screen.getByRole("tab", { name: "Transactions" }));
 
-    const region = screen.getByRole("region", { name: "Journal transactions" });
-    const table = region.querySelector("table");
-    expect(table).not.toBeNull();
-    expect(table).toHaveAttribute("aria-rowcount", "10001");
-    expect(region.querySelectorAll("tbody tr[aria-rowindex]").length).toBeLessThan(30);
-
-    region.scrollTop = 500_000;
-    fireEvent.scroll(region);
-    const visibleIndexes = [...region.querySelectorAll("tbody tr[aria-rowindex]")]
-      .map((row) => Number(row.getAttribute("aria-rowindex")));
-    expect(Math.max(...visibleIndexes)).toBeGreaterThan(7_000);
-    region.scrollTop = 0;
-    fireEvent.scroll(region);
-
-    const walletFilter = screen.getByLabelText("Wallet");
-    const typeFilter = screen.getByLabelText("Type");
-    const searchFilter = screen.getByLabelText("Search");
-    await user.selectOptions(walletFilter, "wallet-character-ember");
-    await user.selectOptions(typeFilter, "bounty");
-    await user.type(searchFilter, "NPC bounty");
-    expect(screen.getByText(/\d+ of 10,000 entries/)).toBeVisible();
-    expect(screen.getAllByText("NPC bounty payout").length).toBeGreaterThan(0);
-  });
-
-  it("renders a wallet-specific balance and journal", async () => {
-    renderWallet("/wallet/wallet-character-ember");
-
-    expect(
-      await screen.findByRole("heading", {
-        name: "Ember Rhune · Personal wallet",
-      }),
-    ).toBeVisible();
-    expect(screen.getByRole("link", { name: /Back to wallet overview/ })).toBeVisible();
-    expect(screen.getByRole("img", { name: "Thirty-day wallet balance history" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Wallet income and spending" })).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/session has expired/);
+    expect(screen.queryByText("0.00 ISK")).not.toBeInTheDocument();
   });
 });

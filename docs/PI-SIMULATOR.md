@@ -1,5 +1,9 @@
 # Planetary Industry simulator
 
+# Runtime status
+
+The simulator described below is retained as historical design and test material only. It is not wired into the production application. Runtime Planetary Industry renders only planet, pin, link, route, and contents data directly returned by ESI; do not use simulator output as live gameplay information.
+
 `src/domain/piSimulator.ts` is a pure, event-driven projection. It accepts a sanitized colony snapshot, commodity and schematic definitions, and a target timestamp. It returns the projected inventory state, timestamped simulation events, the net quantity of each commodity produced over the next 24 simulated hours, warnings, colony health, and a per-commodity accounting ledger.
 
 The simulator advances extractor cycles, factory completions, and route transfers in timestamp order. A factory consumes a complete recipe before starting a cycle. Routes are direct pin-to-pin paths over a link; multiple routes due on a link share its capacity. Capacity is applied in cubic meters per hour and converted to whole commodity units using the SDE volume. Goods that cannot fit at a route destination or factory output are recorded as lost overflow, not silently discarded. For every commodity, the accounting identity is:

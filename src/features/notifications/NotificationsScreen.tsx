@@ -27,12 +27,12 @@ export function NotificationsScreen() {
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>App-generated alerts</p>
+        <p className={styles.eyebrow}>Live notifications</p>
         <div className={styles.titleRow}>
           <div>
             <h1 className={styles.title}>Notifications</h1>
             <p className={styles.description}>
-              Alerts are evaluated from the saved PI snapshot and demo industry jobs while the app is open.
+              No live notification sources are currently supported. This screen will not generate alerts from estimates or sample records.
             </p>
           </div>
           <button className={styles.button} onClick={() => void refresh()} type="button">
@@ -41,15 +41,15 @@ export function NotificationsScreen() {
         </div>
       </header>
       <p className={styles.notice}>
-        PI alerts use simulated demo snapshots and industry alerts use demo jobs. They are not live EVE telemetry.
+        ESI data is available in Wallet, Industry, and Planetary Industry. Notifications are unavailable until a supported live alert source is added.
       </p>
       {error && <p className={styles.error} role="alert">Alerts could not be updated: {error}</p>}
       {isLoading ? (
         <p aria-live="polite" className={styles.empty}>Loading alerts…</p>
       ) : alerts.length === 0 ? (
-        <p className={styles.empty}>No alert records. The alert list refreshes automatically while the app is open.</p>
+        <p className={styles.empty}>No live notifications are available.</p>
       ) : (
-        <ul aria-label="App-generated alerts" className={styles.alertList}>
+        <ul aria-label="Live notifications" className={styles.alertList}>
           {alerts.map((alert) => (
             <li className={styles.alertCard} key={alert.id}>
               <div className={styles.alertHeading}>

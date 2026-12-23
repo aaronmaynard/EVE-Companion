@@ -55,8 +55,12 @@ function entries(fields: readonly (readonly [string, unknown])[]): CharacterDeta
   return fields.map(([label, value]) => ({ label, value: display(value) }));
 }
 
-function record(title: string, fields: readonly (readonly [string, unknown])[]): CharacterDetailRecord {
-  return { title, entries: entries(fields) };
+function record(
+  title: string,
+  fields: readonly (readonly [string, unknown])[],
+  metadata: Pick<CharacterDetailRecord, "kind" | "groupId" | "activityId" | "ownerType"> = {},
+): CharacterDetailRecord {
+  return { ...metadata, title, entries: entries(fields) };
 }
 
 function responseError(error: unknown): string {
@@ -223,16 +227,38 @@ async function loadWallets(
   token: string,
   signal: AbortSignal,
 ): Promise<CharacterDetailPanelContent> {
-  const personal = await capture("Character wallet", signal, async () => {
+  const personalBalance = await capture("Character wallet", signal, async () => {
     const balance = await fetchEsiJson(
       `/characters/${pathId(characterId)}/wallet`,
       token,
       signal,
     );
-    return [record("Character wallet", [["Balance", isk(balance, "character wallet balance")]])];
+    return [record(
+      "Character wallet",
+      [["Balance", isk(balance, "character wallet balance")]],
+      { kind: "wallet", groupId: characterId, ownerType: "character" },
+    )];
   });
-  if (corporationId === null) return personal;
+  const personalJournal = await capture("Character wallet journal", signal, async () => {
+    const pages = await fetchEsiPages(
+      `/characters/${pathId(characterId)}/wallet/journal`,
+      token,
+      signal,
+    );
+    const journal = pages.flatMap((page) => requireRecords(page, "character wallet journal"));
+    return journal.map((entry) => record(`Journal entry ${display(entry.id)}`, [
+      ["Date", entry.date],
+      ["Type", entry.ref_type],
+      ["Description", entry.description],
+      ["Amount", isk(entry.amount, "wallet journal amount")],
+      ["First party ID", entry.first_party_id],
+      ["Second party ID", entry.second_party_id],
+      ["Context ID", entry.context_id],
+    ], { kind: "journal", groupId: characterId, ownerType: "character" }));
+  });
+  if (corporationId === null) return mergePanels([personalBalance, personalJournal]);
 
+  const accessibleDivisions: number[] = [];
   const corporation = await capture("Corporation wallets", signal, async () => {
     const walletValue = await fetchEsiJson(
       `/corporations/${pathId(corporationId)}/wallets`,
@@ -242,10 +268,15 @@ async function loadWallets(
     const wallets = requireRecords(walletValue, "corporation wallets");
     return wallets.map((wallet) => {
       const division = requireNumber(wallet.division, "wallet division");
-      return record(`Corporation wallet ${division}`, [
-        ["Division", division],
-        ["Balance", isk(wallet.balance, "corporation wallet balance")],
-      ]);
+      accessibleDivisions.push(division);
+      return record(
+        `Corporation wallet ${division}`,
+        [
+          ["Division", division],
+          ["Balance", isk(wallet.balance, "corporation wallet balance")],
+        ],
+        { kind: "wallet", groupId: corporationId, ownerType: "corporation" },
+      );
     });
   });
   const divisions = await capture("Corporation wallet divisions", signal, async () => {
@@ -255,14 +286,46 @@ async function loadWallets(
       signal,
     );
     const divisions = requireRecord(divisionValue, "corporation divisions");
-    if (!Array.isArray(divisions.wallet)) {
-      throw new Error("ESI returned an invalid corporation wallet divisions response.");
-    }
-    return divisions.wallet.filter(isRecord).map((division) =>
-      record(`Wallet division ${display(division.division)}`, [["Name", division.name]]),
+    const walletDivisions = requireRecords(divisions.wallet, "corporation wallet divisions");
+    return walletDivisions.map((division) =>
+      record(
+        `Wallet division ${display(division.division)}`,
+        [["Name", division.name]],
+        { kind: "wallet", groupId: corporationId, ownerType: "corporation" },
+      ),
     );
   });
-  return mergePanels([personal, corporation, divisions]);
+  const corporationJournals: CharacterDetailPanelContent[] = [];
+  for (const division of accessibleDivisions) {
+    corporationJournals.push(await capture(
+      `Corporation wallet ${division} journal`,
+      signal,
+      async () => {
+        const pages = await fetchEsiPages(
+          `/corporations/${pathId(corporationId)}/wallets/${division}/journal`,
+          token,
+          signal,
+        );
+        const journal = pages.flatMap((page) =>
+          requireRecords(page, "corporation wallet journal"),
+        );
+        return journal.map((entry) => record(
+          `Corporation wallet ${division} journal entry ${display(entry.id)}`,
+          [
+            ["Date", entry.date],
+            ["Type", entry.ref_type],
+            ["Description", entry.description],
+            ["Amount", isk(entry.amount, "corporation wallet journal amount")],
+            ["First party ID", entry.first_party_id],
+            ["Second party ID", entry.second_party_id],
+            ["Context ID", entry.context_id],
+          ],
+          { kind: "journal", groupId: corporationId, ownerType: "corporation" },
+        ));
+      },
+    ));
+  }
+  return mergePanels([personalBalance, personalJournal, corporation, divisions, ...corporationJournals]);
 }
 
 async function loadPlanets(
@@ -280,13 +343,17 @@ async function loadPlanets(
   const warnings: string[] = [];
   for (const planet of planets) {
     const planetId = display(planet.planet_id);
-    records.push(record(`Planet ${planetId}`, [
-      ["Type", planet.planet_type],
-      ["Solar system ID", planet.solar_system_id],
-      ["Last update", planet.last_update],
-      ["Pins", planet.num_pins],
-      ["Upgrade level", planet.upgrade_level],
-    ]));
+    records.push(record(
+      `Planet ${planetId}`,
+      [
+        ["Type", planet.planet_type],
+        ["Solar system ID", planet.solar_system_id],
+        ["Last update", planet.last_update],
+        ["Pins", planet.num_pins],
+        ["Upgrade level", planet.upgrade_level],
+      ],
+      { kind: "planet", groupId: planetId },
+    ));
     try {
       const layoutValue = await fetchEsiJson(
         `/characters/${pathId(characterId)}/planets/${pathId(planetId)}`,
@@ -299,29 +366,41 @@ async function loadPlanets(
       const routes = requireRecords(layout.routes, "colony routes");
       for (const pin of pins) {
         const contents = requireRecords(pin.contents ?? [], "pin contents");
-        records.push(record(`Pin ${display(pin.pin_id)}`, [
-          ["Type ID", pin.type_id],
-          ["Latitude", pin.latitude],
-          ["Longitude", pin.longitude],
-          ["Expiry", pin.expiry_time],
-          ["Contents", contents.map((content) => `${display(content.type_id)}: ${display(content.amount)}`).join(", ") || "None"],
-        ]));
+        records.push(record(
+          `Pin ${display(pin.pin_id)}`,
+          [
+            ["Type ID", pin.type_id],
+            ["Latitude", pin.latitude],
+            ["Longitude", pin.longitude],
+            ["Expiry", pin.expiry_time],
+            ["Contents", contents.map((content) => `${display(content.type_id)}: ${display(content.amount)}`).join(", ") || "None"],
+          ],
+          { kind: "pin", groupId: planetId },
+        ));
       }
       for (const link of links) {
-        records.push(record("Colony link", [
-          ["Source pin", link.source_pin_id],
-          ["Destination pin", link.destination_pin_id],
-          ["Link level", link.link_level],
-        ]));
+        records.push(record(
+          "Colony link",
+          [
+            ["Source pin", link.source_pin_id],
+            ["Destination pin", link.destination_pin_id],
+            ["Link level", link.link_level],
+          ],
+          { kind: "link", groupId: planetId },
+        ));
       }
       for (const route of routes) {
-        records.push(record("Colony route", [
-          ["Source pin", route.source_pin_id],
-          ["Destination pin", route.destination_pin_id],
-          ["Content type ID", route.content_type_id],
-          ["Quantity", route.quantity],
-          ["Waypoints", route.waypoints],
-        ]));
+        records.push(record(
+          "Colony route",
+          [
+            ["Source pin", route.source_pin_id],
+            ["Destination pin", route.destination_pin_id],
+            ["Content type ID", route.content_type_id],
+            ["Quantity", route.quantity],
+            ["Waypoints", route.waypoints],
+          ],
+          { kind: "route", groupId: planetId },
+        ));
       }
     } catch (error) {
       if (isAbortError(error, signal)) throw error;
@@ -332,20 +411,29 @@ async function loadPlanets(
   return { records, warnings };
 }
 
-function contractRecord(contract: EsiRecord, kind: string): CharacterDetailRecord {
-  return record(`${kind} contract ${display(contract.contract_id)}`, [
-    ["Type", contract.type],
-    ["Status", contract.status],
-    ["Availability", contract.availability],
-    ["Title", contract.title],
-    ["Start location ID", contract.start_location_id],
-    ["End location ID", contract.end_location_id],
-    ["Reward", isk(contract.reward, "contract reward")],
-    ["Collateral", isk(contract.collateral, "contract collateral")],
-    ["Volume m³", contract.volume],
-    ["Issued", contract.date_issued],
-    ["Expires", contract.date_expired],
-  ]);
+function contractRecord(
+  contract: EsiRecord,
+  ownerType: "character" | "corporation",
+  groupId: string,
+): CharacterDetailRecord {
+  const ownerLabel = ownerType === "character" ? "Character" : "Corporation";
+  return record(
+    `${ownerLabel} contract ${display(contract.contract_id)}`,
+    [
+      ["Type", contract.type],
+      ["Status", contract.status],
+      ["Availability", contract.availability],
+      ["Title", contract.title],
+      ["Start location ID", contract.start_location_id],
+      ["End location ID", contract.end_location_id],
+      ["Reward", isk(contract.reward, "contract reward")],
+      ["Collateral", isk(contract.collateral, "contract collateral")],
+      ["Volume m³", contract.volume],
+      ["Issued", contract.date_issued],
+      ["Expires", contract.date_expired],
+    ],
+    { kind: "contract", groupId, ownerType },
+  );
 }
 
 async function loadContracts(
@@ -361,7 +449,7 @@ async function loadContracts(
       signal,
     );
     const contracts = value.flatMap((page) => requireRecords(page, "character contracts"));
-    return contracts.map((contract) => contractRecord(contract, "Character"));
+    return contracts.map((contract) => contractRecord(contract, "character", characterId));
   });
   if (corporationId === null) return personal;
   const corporation = await capture("Corporation contracts", signal, async () => {
@@ -371,22 +459,35 @@ async function loadContracts(
       signal,
     );
     const contracts = value.flatMap((page) => requireRecords(page, "corporation contracts"));
-    return contracts.map((contract) => contractRecord(contract, "Corporation"));
+    return contracts.map((contract) => contractRecord(contract, "corporation", corporationId));
   });
   return mergePanels([personal, corporation]);
 }
 
-function jobRecord(job: EsiRecord, kind: string): CharacterDetailRecord {
-  return record(`${kind} job ${display(job.job_id)}`, [
-    ["Activity ID", job.activity_id],
-    ["Status", job.status],
-    ["Runs", job.runs],
-    ["Facility ID", job.facility_id],
-    ["Blueprint type ID", job.blueprint_type_id],
-    ["Installer ID", job.installer_id],
-    ["Start", job.start_date],
-    ["End", job.end_date],
-  ]);
+function jobRecord(
+  job: EsiRecord,
+  ownerType: "character" | "corporation",
+  groupId: string,
+): CharacterDetailRecord {
+  return record(
+    `${ownerType === "character" ? "Character" : "Corporation"} job ${display(job.job_id)}`,
+    [
+      ["Activity ID", job.activity_id],
+      ["Status", job.status],
+      ["Runs", job.runs],
+      ["Facility ID", job.facility_id],
+      ["Blueprint type ID", job.blueprint_type_id],
+      ["Installer ID", job.installer_id],
+      ["Start", job.start_date],
+      ["End", job.end_date],
+    ],
+    {
+      kind: "job",
+      groupId,
+      ownerType,
+      activityId: typeof job.activity_id === "number" ? job.activity_id : undefined,
+    },
+  );
 }
 
 async function loadJobs(
@@ -402,7 +503,9 @@ async function loadJobs(
       signal,
       { include_completed: "false" },
     );
-    return requireRecords(value, "character industry jobs").map((job) => jobRecord(job, "Character"));
+    return requireRecords(value, "character industry jobs").map((job) =>
+      jobRecord(job, "character", characterId),
+    );
   });
   if (corporationId === null) return personal;
   const corporation = await capture("Corporation industry jobs", signal, async () => {
@@ -414,7 +517,7 @@ async function loadJobs(
     );
     return value
       .flatMap((page) => requireRecords(page, "corporation industry jobs"))
-      .map((job) => jobRecord(job, "Corporation"));
+      .map((job) => jobRecord(job, "corporation", corporationId));
   });
   return mergePanels([personal, corporation]);
 }
@@ -432,11 +535,15 @@ async function loadMining(
       signal,
     );
     const entries = value.flatMap((page) => requireRecords(page, "character mining ledger"));
-    return entries.map((entry) => record(`Mining ${display(entry.date)}`, [
-      ["Solar system ID", entry.solar_system_id],
-      ["Ore type ID", entry.type_id],
-      ["Quantity", entry.quantity],
-    ]));
+    return entries.map((entry) => record(
+      `Mining ${display(entry.date)}`,
+      [
+        ["Solar system ID", entry.solar_system_id],
+        ["Ore type ID", entry.type_id],
+        ["Quantity", entry.quantity],
+      ],
+      { kind: "mining", groupId: characterId, ownerType: "character" },
+    ));
   });
   if (corporationId === null) return personal;
 
@@ -450,12 +557,16 @@ async function loadMining(
       requireRecords(page, "corporation mining extractions"),
     );
     return extractions.map((extraction) =>
-      record(`Extraction ${display(extraction.moon_id)}`, [
-        ["Structure ID", extraction.structure_id],
-        ["Start", extraction.extraction_start_time],
-        ["Chunk arrival", extraction.chunk_arrival_time],
-        ["Natural decay", extraction.natural_decay_time],
-      ]),
+      record(
+        `Extraction ${display(extraction.moon_id)}`,
+        [
+          ["Structure ID", extraction.structure_id],
+          ["Start", extraction.extraction_start_time],
+          ["Chunk arrival", extraction.chunk_arrival_time],
+          ["Natural decay", extraction.natural_decay_time],
+        ],
+        { kind: "extraction", groupId: corporationId, ownerType: "corporation" },
+      ),
     );
   });
   const observersPanel = await capturePanel("Corporation mining observers", signal, async () => {
@@ -468,7 +579,11 @@ async function loadMining(
       requireRecords(page, "corporation mining observers"),
     );
     const records: CharacterDetailRecord[] = [
-      record("Corporation mining observers", [["Observers", observers.length]]),
+      record(
+        "Corporation mining observers",
+        [["Observers", observers.length]],
+        { kind: "observer", groupId: corporationId, ownerType: "corporation" },
+      ),
     ];
     const warnings: string[] = [];
     for (const observer of observers) {
@@ -488,12 +603,16 @@ async function loadMining(
         requireRecords(page, "observed corporation mining"),
       );
       for (const observation of observations) {
-        records.push(record(`Observer ${display(observer.observer_id)} · ${display(observation.type_id)}`, [
-          ["Character ID", observation.character_id],
-          ["Quantity", observation.quantity],
-          ["Recorded corporation ID", observation.recorded_corporation_id],
-          ["Last updated", observation.last_updated ?? observer.last_updated],
-        ]));
+        records.push(record(
+          `Observer ${display(observer.observer_id)} · ${display(observation.type_id)}`,
+          [
+            ["Character ID", observation.character_id],
+            ["Quantity", observation.quantity],
+            ["Recorded corporation ID", observation.recorded_corporation_id],
+            ["Last updated", observation.last_updated ?? observer.last_updated],
+          ],
+          { kind: "observer", groupId: corporationId, ownerType: "corporation" },
+        ));
       }
     }
     return { records, warnings };
@@ -518,13 +637,17 @@ async function loadCorporation(
     const structures = structurePages.flatMap((page) =>
       requireRecords(page, "corporation structures"),
     );
-    return structures.map((structure) => record(`Structure ${display(structure.name)}`, [
-      ["Structure ID", structure.structure_id],
-      ["System ID", structure.system_id],
-      ["Type ID", structure.type_id],
-      ["State", structure.state],
-      ["Fuel expiry", structure.fuel_expires],
-    ]));
+    return structures.map((structure) => record(
+      `Structure ${display(structure.name)}`,
+      [
+        ["Structure ID", structure.structure_id],
+        ["System ID", structure.system_id],
+        ["Type ID", structure.type_id],
+        ["State", structure.state],
+        ["Fuel expiry", structure.fuel_expires],
+      ],
+      { kind: "structure", groupId: corporationId, ownerType: "corporation" },
+    ));
   });
   const officesPanel = await capture("Corporation customs offices", signal, async () => {
     const officePages = await fetchEsiPages(
@@ -535,12 +658,16 @@ async function loadCorporation(
     const offices = officePages.flatMap((page) =>
       requireRecords(page, "corporation customs offices"),
     );
-    const officeRecords = offices.map((office) => record(`Customs office ${display(office.office_id)}`, [
-      ["System ID", office.system_id],
-      ["Type ID", office.type_id],
-      ["Corporation tax rate", office.corporation_tax_rate],
-      ["Alliance tax rate", office.alliance_tax_rate],
-    ]));
+    const officeRecords = offices.map((office) => record(
+      `Customs office ${display(office.office_id)}`,
+      [
+        ["System ID", office.system_id],
+        ["Type ID", office.type_id],
+        ["Corporation tax rate", office.corporation_tax_rate],
+        ["Alliance tax rate", office.alliance_tax_rate],
+      ],
+      { kind: "customs-office", groupId: corporationId, ownerType: "corporation" },
+    ));
     return officeRecords;
   });
   return mergePanels([structuresPanel, officesPanel]);

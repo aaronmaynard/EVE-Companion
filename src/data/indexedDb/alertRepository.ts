@@ -52,6 +52,9 @@ export function createIndexedDbAlertRepository(
         await database.alerts.bulkPut(merged);
       });
     },
+    async clearAlerts() {
+      await database.alerts.clear();
+    },
     async reset() {
       await database.transaction(
         "rw",

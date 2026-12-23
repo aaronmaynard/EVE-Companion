@@ -4,8 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppServicesProvider } from "../../app/services";
 import { ApplicationRoutes } from "../../app/App";
-import { createDemoRepositories } from "../../data/demo/createDemoRepositories";
 import type { CharacterDetailsRepo } from "../../data/ports/repositories";
+import { createTestServices } from "../../test/testServices";
 import { characterSessionsKey, type EveCharacterSession } from "./eveSso";
 
 const sessions: EveCharacterSession[] = [
@@ -24,24 +24,8 @@ const sessions: EveCharacterSession[] = [
 ];
 
 function renderDetails(characterId: string, characterDetails: CharacterDetailsRepo) {
-  const demo = createDemoRepositories();
   return render(
-    <AppServicesProvider
-      services={{
-        characters: demo.characters,
-        characterSkills: {
-          async getCharacterSkills() {
-            return { skillCount: 0, totalSkillPoints: 0 };
-          },
-        },
-        characterDetails,
-        clock: { now: () => new Date() },
-        alerts: demo.alerts,
-        industry: demo.industry,
-        pi: demo.pi,
-        wallets: demo.wallets,
-      }}
-    >
+    <AppServicesProvider services={createTestServices(characterDetails)}>
       <MemoryRouter initialEntries={[`/characters/${characterId}`]}>
         <ApplicationRoutes />
       </MemoryRouter>

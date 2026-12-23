@@ -8,7 +8,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { synchronizeAlerts } from "../application/alerts";
 import type { AlertPreferences, AppAlert } from "../domain/models";
 import { useAppServices } from "./services";
 
@@ -25,14 +24,13 @@ interface AlertCenterValue {
 }
 
 const AlertCenterContext = createContext<AlertCenterValue | null>(null);
-const refreshIntervalMs = 60_000;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The alert center could not be updated.";
 }
 
 export function AlertCenterProvider({ children }: { readonly children: ReactNode }) {
-  const { alerts: alertRepo, clock, industry, pi } = useAppServices();
+  const { alerts: alertRepo } = useAppServices();
   const [alerts, setAlerts] = useState<readonly AppAlert[]>([]);
   const [preferences, setPreferences] = useState<AlertPreferences | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -41,26 +39,23 @@ export function AlertCenterProvider({ children }: { readonly children: ReactNode
 
   const refresh = useCallback(async () => {
     try {
-      const result = await synchronizeAlerts({
-        alertRepo,
-        clock,
-        industryRepo: industry,
-        piRepo: pi,
-      });
-      setAlerts(result.alerts);
-      setPreferences(result.preferences);
+      await alertRepo.clearAlerts();
+      const [nextAlerts, nextPreferences] = await Promise.all([
+        alertRepo.listAlerts(),
+        alertRepo.getPreferences(),
+      ]);
+      setAlerts(nextAlerts);
+      setPreferences(nextPreferences);
       setError(null);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
       setIsLoading(false);
     }
-  }, [alertRepo, clock, industry, pi]);
+  }, [alertRepo]);
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), refreshIntervalMs);
-    return () => window.clearInterval(timer);
   }, [refresh]);
 
   const savePreferences = useCallback(

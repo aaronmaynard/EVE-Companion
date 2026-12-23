@@ -23,6 +23,9 @@ export function createInMemoryAlertRepository(): AlertRepo {
     async upsertAlerts(candidates, createdAt) {
       alerts = mergeAlertCandidates(alerts, candidates, createdAt);
     },
+    async clearAlerts() {
+      alerts = [];
+    },
     async reset() {
       preferences = createDefaultAlertPreferences();
       alerts = [];

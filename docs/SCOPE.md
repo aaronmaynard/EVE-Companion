@@ -6,8 +6,10 @@ Replaces revision 2.2 (22 December 2026).
 Eagle Company's Mobile Companion is an unofficial, mobile-first EVE Online companion PWA. Installable, no app store, hosted on GitHub Pages, no backend in the first release. **Read-only**: nothing starts, delivers, accepts or changes anything in game. No automation of the game.
 
 ## Release scope
-In: app shell, PWA, UI components, deterministic demo data, read-only EVE SSO and live character details, Wallet, Planetary Industry (PI), PI simulator, industry job lists, courier contracts, mining ledger, Characters, in-app alerts, Settings, tests, docs.
-Later: additional ESI endpoints beyond the approved character-detail sections, backend and push, EVE notification feed, market arbitrage.
+In: app shell, PWA, read-only EVE SSO, per-character live ESI details, Wallet, Planetary Industry (PI), industry jobs and contracts, mining activity, Characters, Notifications, Settings, tests, and docs. Runtime gameplay records come only from ESI. Synthetic repositories remain test fixtures and must never be wired into the production application.
+Later: backend and push, EVE notification feed, market arbitrage, and live notification sources supported by authoritative ESI data.
+
+The app must not infer colony layouts, production forecasts, market values, mining values, or other gameplay facts not returned by ESI. When data is missing, show an explicit empty, expired-session, or access-error state instead of substituting examples or estimates. Corporation data is tied to the selected character's current corporation and may be partial when roles are missing.
 
 ## Visual design
 Photon-inspired: near-black surfaces, thin borders, notched corners, teal/cyan accent, dense rows, tabular numerals. Own line icons, **no emojis**, openly licensed font, no EVE logo. Touch targets at least 44px, WCAG AA, status never by colour alone. `docs/demo/index.html` is the visual reference; its values and simplified simulator are not requirements.
@@ -17,19 +19,17 @@ Bottom bar (side rail on wide screens): Wallet, Industry, Characters, Notificati
 
 | Route | Contents |
 | --- | --- |
-| /wallet | Overview, Wallets, Transactions tabs. Total, character and corporation balances, history chart, income and spending, filters. Tiles show portrait, name, ISK; corporation shows seven divisions |
-| /wallet/:id | One wallet's chart, breakdown, entries |
-| /industry | Production, Hauling, Extraction groups |
-| /industry/jobs/:activity | Active jobs (manufacturing, research incl. copying, invention, reactions), styled like the in-game job list: countdown, progress bar, runs, blueprint, facility, installer, activity; ready and paused states |
-| /industry/courier | Pending, active, completed courier contracts: route, volume, reward, collateral, deadline. Failed and cancelled not listed |
-| /industry/mining | Mining ledger by date, character, system, ore; totals; character filter. ISK values labelled estimates |
-| /industry/pi | Stored resources and values, P0-P4 filter, daily output, alerts, character picker |
-| /industry/pi/:characterId | Inventory, colonies with pin status rings, timers, storage, rates, health |
-| /industry/pi/:characterId/:planetId | Demo-backed facilities, extractors, routes, production chain, forecast slider (7 days), depletion and saturation. **Launchpad and storage shown separately**. No inferred colony layout map |
+| /wallet | ESI-returned character and corporation wallet balances and journal entries; explicit partial-access and empty states |
+| /wallet/:id | Wallet detail route; data remains limited to records returned by ESI |
+| /industry | Links to active industry jobs, courier contracts, mining, and planetary data |
+| /industry/jobs/:activity | ESI-returned active jobs and their reported activity, status, runs, facility, blueprint, installer, and dates; no synthetic countdown or progress |
+| /industry/courier | ESI-returned courier contracts and reported status, route identifiers, volume, reward, collateral, and dates |
+| /industry/mining | ESI-returned mining ledger, moon extraction, and observer records; no market valuation |
+| /industry/pi | ESI-returned planets, pins, links, routes, and pin contents; no inferred map, inventory totals, or forecasts |
 | /characters | EVE SSO character connections and live skill summary |
 | /characters/:id | Per-character selectable live status, skills/clones, wallet, PI planets and observed pins/links/routes, contracts, jobs, mining, and corporation structures/customs offices. Corporation data uses only the selected character's current corporation |
-| /notifications | App-generated alerts |
-| /settings | Characters, price basis (default Jita highest buy), alerts on/off per type (extractor expiry, launchpad ready, production interrupted, job complete), warning lead time, data reset |
+| /notifications | Explicitly reports that live notification sources are unavailable; clears legacy demo alerts |
+| /settings | Read-only connection information and local notification-data reset; does not change EVE state |
 
 ## Architecture
 React, TypeScript, Vite. React Router, TanStack Query, Zustand, Dexie, Zod, vite-plugin-pwa, CSS Modules with tokens, Vitest, Testing Library, fast-check, Playwright, MSW.
@@ -40,18 +40,14 @@ Domain imports nothing from React or network. Screens never call adapters. Time 
     src/{app,ui,features,domain,data/{ports,demo,esi,cache},static-data}  tools/  docs/
 
 ## Data rules
-- Every value records source (demo/esi) and whether observed (observedAt, fetchedAt) or estimated (basedOn, estimatedFor, modelVersion, warnings).
-- ISK is bigint hundredths; convert at the data boundary, format in UI.
-- Value = quantity x price from one named price snapshot; flag missing prices.
-- Inventory counts each pin once; global = sum of characters = sum of planets.
-- Daily production = net output over the next 24 simulated hours.
-- Income/expenditure comes from the journal; exclude transfers between own wallets from totals.
-- Balance history: stored balances plus journal running balances; draw gaps as gaps.
-- Core models: Character, Wallet, JournalEntry, Trade, Colony (pins, links, routes, lastUpdate), Commodity, Schematic, PriceSnapshot, Alert, IndustryJob, CourierContract, MiningEntry.
+- Every live record identifies ESI as its source and includes the observation time or endpoint warning.
+- Render ISK, quantities, statuses, and timestamps only when returned by ESI; do not generate wallet trends, income totals, mining valuations, or production estimates from incomplete snapshots.
+- Show ESI-provided planet, pin, link, route, wallet, journal, job, contract, mining, and corporation records without inventing fields.
+- Keep personal and corporation results distinct. Corporation access errors must not hide successfully loaded personal results.
+- Test fixtures may exercise historical domain models, but they must not be instantiated by the production entry point.
 
-## PI simulator
-Pure, event-driven function: (snapshot, static data, target time) -> state, events, 24h rates, warnings. Move goods along routes limited by quantity and capacity; factories start only with full inputs; record starvation, overflow, saturation, expiry. Extractor decay follows the formula published in the ESI docs repository; accept it as the project source of truth and label its output approximate. Manual hauling and restarts since the snapshot are unknowable: show snapshot age.
-Health: Critical (expired, losing goods, stopped), Warning (within 24h), Stale (snapshot older than 7 days), Healthy.
+## PI data policy
+The former simulator is not part of the application runtime. ESI colony layout responses may be displayed as returned (including observed pins, links, routes, and contents); do not infer graph geometry or production state from those records. Formula documentation may remain for historical reference, but calculations must not be presented as live EVE telemetry.
 
 ## ESI constraints (verify against the current OpenAPI spec)
 - Colony data updates only when viewed in the game client.
@@ -74,13 +70,13 @@ CCP Developer License Agreement: non-commercial, required proprietary notices, n
 | --- | --- |
 | M0 Spikes | Browser SSO and cross-origin ESI proven from GitHub Pages; SDE import yields all P0-P4 items and schematics; plan for real colony fixtures |
 | M1 Foundation | Installs, opens offline, nav works at 360px and desktop, core components, CI (types, lint, tests, build) |
-| M2 Data | Ports and demo adapter: 2+ accounts, 4+ characters, a corporation, varied colonies; labelled demo data |
+| M2 Data | Historical deterministic demo adapter; demo fixtures are test-only and not wired into the runtime |
 | M2b Live SSO | PKCE links one or more characters, validates token claims, fetches read-only live skills; tokens remain in the browser tab session |
-| M3 Wallet | Aggregates reconcile to 0.01 ISK; filters combine; 10,000 entries scroll smoothly |
-| M4 Simulator | Fixtures for all tiers, expiry, starvation, overflow; goods conserved; extractor follows the accepted ESI docs formula and is labelled approximate |
-| M5 PI screens | Three levels reconcile; estimates show snapshot age |
-| M5b Industry lists | Jobs, courier, mining work from demo data; older ledger entries persist |
-| M6 Alerts and settings | Alerts fire without duplicates; preferences persist; docs complete |
+| M3 Wallet | Live character and corporation balances and journals come from ESI; missing permissions remain visible |
+| M4 Simulator | Retired from runtime; no inferred production or market estimates are shown |
+| M5 PI screens | ESI-returned planet, pin, link, route, and contents fields only |
+| M5b Industry lists | Live jobs, contracts, mining, and corporation records come from ESI |
+| M6 Alerts and settings | No live alert source is currently supported; legacy demo alerts are removed |
 | M7 Live character details | Per-character section preferences persist; selected-character and corporation data stay isolated; endpoint and role failures remain visible; only documented GET routes are used |
 
 Release: domain branch coverage 90%+, E2E on mobile and desktop, no serious accessibility violations, first load under 250KB compressed JS. Publishing/deployment remains a separate user-approved action.

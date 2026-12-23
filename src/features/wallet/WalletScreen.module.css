@@ -238,6 +238,13 @@
   margin-bottom: 1rem;
 }
 
+.connectLink {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--color-accent);
+}
+
 .balance {
   margin: 0.75rem 0 0;
   font-size: 1.25rem;

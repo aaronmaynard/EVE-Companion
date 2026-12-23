@@ -25,7 +25,7 @@ function SectionScreen({ section }: { section: Section }) {
     <>
       <header className={styles.pageHeader}>
         <p className={styles.eyebrow}>
-          {section.path === "/characters" ? "Read-only live data" : "M1 Foundation"}
+          {section.path === "/characters" ? "Read-only live data" : "EVE Companion"}
         </p>
         <h1 className={styles.pageTitle}>{section.label}</h1>
         <p className={styles.pageDescription}>{section.description}</p>
@@ -42,10 +42,10 @@ function SectionScreen({ section }: { section: Section }) {
         ) : (
           <>
             <p className={styles.panelCopy}>
-              This screen is a foundation placeholder. Feature data and interactions belong to later milestones.
+              Connect an EVE character to view live, read-only character information.
             </p>
             <p className={styles.panelCopy}>
-              No live ESI requests are made on this screen.
+              Character data is requested from ESI only after a character is connected.
             </p>
           </>
         )}

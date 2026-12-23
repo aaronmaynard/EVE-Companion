@@ -3,13 +3,13 @@ export const sections = [
     label: "Wallet",
     path: "/wallet",
     icon: "wallet",
-    description: "Wallet balances, journal history, and filters are planned for later milestones.",
+    description: "Character and corporation balances and wallet journal entries returned by ESI.",
   },
   {
     label: "Industry",
     path: "/industry",
     icon: "industry",
-    description: "Industry jobs, courier contracts, mining, and planetary industry are planned.",
+    description: "Industry jobs, courier contracts, mining, and planetary data returned by ESI.",
   },
   {
     label: "Characters",
@@ -21,13 +21,13 @@ export const sections = [
     label: "Notifications",
     path: "/notifications",
     icon: "notifications",
-    description: "App-generated alerts from PI snapshots and industry jobs.",
+    description: "Live notifications are unavailable until a supported ESI alert source is added.",
   },
   {
     label: "Settings",
     path: "/settings",
     icon: "settings",
-    description: "Configure alert preferences and reset saved alert data.",
+    description: "Read-only connection information and local notification data reset.",
   },
 ] as const;
 
