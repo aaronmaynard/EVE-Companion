@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.1",
+    "dexie": "^4.4.7",
     "jose": "^6.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -31,6 +32,7 @@
     "@types/react-dom": "^19.3.0",
     "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^29.1.1",
     "oxlint": "^1.99.0",
     "typescript": "~7.1.2",

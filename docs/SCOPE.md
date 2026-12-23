@@ -1,13 +1,13 @@
-# Eagle Company's Mobile Companion: Project Scope, revision 2.2 (22 December 2026)
+# Eagle Company's Mobile Companion: Project Scope, revision 2.3 (22 December 2026)
 
-Replaces revision 2.1 (22 December 2026), which replaced revision 2.0 (22 December 2026).
+Replaces revision 2.2 (22 December 2026).
 
 ## Product
 Eagle Company's Mobile Companion is an unofficial, mobile-first EVE Online companion PWA. Installable, no app store, hosted on GitHub Pages, no backend in the first release. **Read-only**: nothing starts, delivers, accepts or changes anything in game. No automation of the game.
 
 ## Release scope
-In: app shell, PWA, UI components, deterministic demo data, read-only EVE SSO and live skills, Wallet, Planetary Industry (PI), PI simulator, industry job lists, courier contracts, mining ledger, Characters, in-app alerts, Settings, tests, docs.
-Later: additional live ESI endpoints, backend and push, EVE notification feed, market arbitrage.
+In: app shell, PWA, UI components, deterministic demo data, read-only EVE SSO and live character details, Wallet, Planetary Industry (PI), PI simulator, industry job lists, courier contracts, mining ledger, Characters, in-app alerts, Settings, tests, docs.
+Later: additional ESI endpoints beyond the approved character-detail sections, backend and push, EVE notification feed, market arbitrage.
 
 ## Visual design
 Photon-inspired: near-black surfaces, thin borders, notched corners, teal/cyan accent, dense rows, tabular numerals. Own line icons, **no emojis**, openly licensed font, no EVE logo. Touch targets at least 44px, WCAG AA, status never by colour alone. `docs/demo/index.html` is the visual reference; its values and simplified simulator are not requirements.
@@ -25,9 +25,9 @@ Bottom bar (side rail on wide screens): Wallet, Industry, Characters, Notificati
 | /industry/mining | Mining ledger by date, character, system, ore; totals; character filter. ISK values labelled estimates |
 | /industry/pi | Stored resources and values, P0-P4 filter, daily output, alerts, character picker |
 | /industry/pi/:characterId | Inventory, colonies with pin status rings, timers, storage, rates, health |
-| /industry/pi/:characterId/:planetId | Facilities, extractors, routes, production chain, layout map, forecast slider (7 days), depletion and saturation. **Launchpad and storage shown separately**, with a prompt to launch to the customs office (default 80% full) |
-| /characters | Log-in option, portraits, ship, docking, location, balance, online state. No PI links |
-| /characters/:id | Attributes, then active-clone implants, then skill queue |
+| /industry/pi/:characterId/:planetId | Demo-backed facilities, extractors, routes, production chain, forecast slider (7 days), depletion and saturation. **Launchpad and storage shown separately**. No inferred colony layout map |
+| /characters | EVE SSO character connections and live skill summary |
+| /characters/:id | Per-character selectable live status, skills/clones, wallet, PI planets and observed pins/links/routes, contracts, jobs, mining, and corporation structures/customs offices. Corporation data uses only the selected character's current corporation |
 | /notifications | App-generated alerts |
 | /settings | Characters, price basis (default Jita highest buy), alerts on/off per type (extractor expiry, launchpad ready, production interrupted, job complete), warning lead time, data reset |
 
@@ -50,7 +50,7 @@ Domain imports nothing from React or network. Screens never call adapters. Time 
 - Core models: Character, Wallet, JournalEntry, Trade, Colony (pins, links, routes, lastUpdate), Commodity, Schematic, PriceSnapshot, Alert, IndustryJob, CourierContract, MiningEntry.
 
 ## PI simulator
-Pure, event-driven function: (snapshot, static data, target time) -> state, events, 24h rates, warnings. Move goods along routes limited by quantity and capacity; factories start only with full inputs; record starvation, overflow, saturation, expiry. Extractor decay uses the community formula, validated against real in-game readings and labelled approximate until it matches. Manual hauling and restarts since the snapshot are unknowable: show snapshot age.
+Pure, event-driven function: (snapshot, static data, target time) -> state, events, 24h rates, warnings. Move goods along routes limited by quantity and capacity; factories start only with full inputs; record starvation, overflow, saturation, expiry. Extractor decay follows the formula published in the ESI docs repository; accept it as the project source of truth and label its output approximate. Manual hauling and restarts since the snapshot are unknowable: show snapshot age.
 Health: Critical (expired, losing goods, stopped), Warning (within 24h), Stale (snapshot older than 7 days), Healthy.
 
 ## ESI constraints (verify against the current OpenAPI spec)
@@ -61,8 +61,10 @@ Health: Critical (expired, losing goods, stopped), Warning (within 24h), Stale (
 - Corporation wallets and jobs need in-game roles.
 - Recipes, volumes, capacities come from the Static Data Export.
 - Sign-in: EVE SSO, OAuth PKCE, minimum scopes, strict CSP. Never commit tokens.
-- Initial live-data connection requests only `esi-skills.read_skills.v1`; access tokens are session-scoped and refresh tokens are not retained.
-- Skill screens: esi-skills.read_skillqueue.v1, esi-skills.read_skills.v1, esi-clones.read_implants.v1. Filter finished queue entries by finish date.
+- The approved live-character detail sections request: `esi-location.read_location.v1`, `esi-location.read_ship_type.v1`, `esi-skills.read_skills.v1`, `esi-skills.read_skillqueue.v1`, `esi-wallet.read_character_wallet.v1`, `esi-clones.read_clones.v1`, `esi-universe.read_structures.v1`, `esi-planets.manage_planets.v1`, `esi-corporations.read_structures.v1`, `esi-industry.read_character_jobs.v1`, `esi-location.read_online.v1`, `esi-contracts.read_character_contracts.v1`, `esi-clones.read_implants.v1`, `esi-wallet.read_corporation_wallets.v1`, `esi-contracts.read_corporation_contracts.v1`, `esi-industry.read_corporation_jobs.v1`, `esi-industry.read_character_mining.v1`, `esi-industry.read_corporation_mining.v1`, `esi-planets.read_customs_offices.v1`, and `esi-corporations.read_divisions.v1`. The obsolete singular `esi-wallet.read_corporation_wallet.v1` is not requested.
+- `esi-planets.manage_planets.v1` is used only for documented GET endpoints. The app does not call ESI write endpoints or change game state.
+- Access tokens are session-scoped and refresh tokens are not retained. Each section is fetched only when selected; corporation failures are shown separately from personal data because roles and access vary. Paginated ESI lists are read page by page.
+- Skill screens use `esi-skills.read_skillqueue.v1`, `esi-skills.read_skills.v1`, and `esi-clones.read_implants.v1`; finished queue entries are filtered by finish date.
 
 ## Licence
 CCP Developer License Agreement: non-commercial, required proprietary notices, not presented as official, no tracking without consent. MIT covers only our code, not CCP assets or data.
@@ -75,9 +77,10 @@ CCP Developer License Agreement: non-commercial, required proprietary notices, n
 | M2 Data | Ports and demo adapter: 2+ accounts, 4+ characters, a corporation, varied colonies; labelled demo data |
 | M2b Live SSO | PKCE links one or more characters, validates token claims, fetches read-only live skills; tokens remain in the browser tab session |
 | M3 Wallet | Aggregates reconcile to 0.01 ISK; filters combine; 10,000 entries scroll smoothly |
-| M4 Simulator | Fixtures for all tiers, expiry, starvation, overflow; goods conserved; extractor within 1% of real readings |
+| M4 Simulator | Fixtures for all tiers, expiry, starvation, overflow; goods conserved; extractor follows the accepted ESI docs formula and is labelled approximate |
 | M5 PI screens | Three levels reconcile; estimates show snapshot age |
 | M5b Industry lists | Jobs, courier, mining work from demo data; older ledger entries persist |
-| M6 Alerts, release | Alerts fire without duplicates; preferences persist; docs complete |
+| M6 Alerts and settings | Alerts fire without duplicates; preferences persist; docs complete |
+| M7 Live character details | Per-character section preferences persist; selected-character and corporation data stay isolated; endpoint and role failures remain visible; only documented GET routes are used |
 
-Release: domain branch coverage 90%+, E2E on mobile and desktop, no serious accessibility violations, first load under 250KB compressed JS, no live authenticated calls.
+Release: domain branch coverage 90%+, E2E on mobile and desktop, no serious accessibility violations, first load under 250KB compressed JS. Publishing/deployment remains a separate user-approved action.

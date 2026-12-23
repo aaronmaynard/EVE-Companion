@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { requestedScopes } from "../src/features/characters/ssoScopes";
 
 test("connects a character through PKCE and fetches live skills without retaining refresh tokens", async ({
   page,
@@ -15,7 +16,7 @@ test("connects a character through PKCE and fetches live skills without retainin
   const accessToken = await new SignJWT({
     aud: [clientId, "EVE Online"],
     name: "Synthetic Capsuleer",
-    scp: "publicData esi-skills.read_skills.v1",
+    scp: ["publicData", ...requestedScopes].join(" "),
   })
     .setProtectedHeader({ alg: "RS256", kid: "integration-test-key" })
     .setIssuer("https://login.eveonline.com")
@@ -40,7 +41,7 @@ test("connects a character through PKCE and fetches live skills without retainin
   );
   await page.route("https://login.eveonline.com/v2/oauth/authorize**", async (route) => {
     const authorization = new URL(route.request().url());
-    expect(authorization.searchParams.get("scope")).toBe("esi-skills.read_skills.v1");
+    expect(authorization.searchParams.get("scope")).toBe(requestedScopes.join(" "));
     const redirectUri = authorization.searchParams.get("redirect_uri");
     const callback = new URL(redirectUri ?? "");
     callback.searchParams.set("code", "one-time-test-code");
@@ -66,7 +67,9 @@ test("connects a character through PKCE and fetches live skills without retainin
     }),
   );
   await page.route(
-    "https://esi.evetech.net/latest/characters/123456/skills/**",
+    (url) =>
+      url.hostname === "esi.evetech.net" &&
+      url.pathname === "/latest/characters/123456/skills",
     (route) =>
       route.fulfill({
         contentType: "application/json",

@@ -1,8 +1,6 @@
 import type { CharacterId, CharacterSkillsSummary } from "../../domain/models";
 import type { CharacterSkillsRepo } from "../ports/repositories";
-
-const esiBaseUrl = "https://esi.evetech.net/latest";
-const compatibilityDate = "2026-12-22";
+import { fetchEsiJson } from "./esiClient";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -15,21 +13,11 @@ export function createEsiCharacterSkillsRepo(): CharacterSkillsRepo {
       accessToken: string,
       signal: AbortSignal,
     ): Promise<CharacterSkillsSummary> {
-      const response = await fetch(
-        `${esiBaseUrl}/characters/${encodeURIComponent(characterId)}/skills/?datasource=tranquility`,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "X-Compatibility-Date": compatibilityDate,
-          },
-          signal,
-        },
+      const payload = await fetchEsiJson(
+        `/characters/${encodeURIComponent(characterId)}/skills`,
+        accessToken,
+        signal,
       );
-      if (!response.ok) {
-        throw new Error(`ESI skills request returned HTTP ${response.status}.`);
-      }
-
-      const payload: unknown = await response.json();
       if (
         !isRecord(payload) ||
         !Array.isArray(payload.skills) ||

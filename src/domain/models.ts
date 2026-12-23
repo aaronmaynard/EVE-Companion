@@ -4,6 +4,16 @@ export type CharacterId = string;
 export type CorporationId = string;
 export type ColonyId = string;
 export type PinId = string;
+export type WalletId = string;
+
+export type WalletOwnerType = "character" | "corporation";
+export type WalletJournalType =
+  | "bounty"
+  | "industry"
+  | "market"
+  | "mission"
+  | "other"
+  | "transfer";
 
 export interface SourcedRecord {
   readonly source: DataSource;
@@ -85,4 +95,103 @@ export interface DemoDataset {
 export interface CharacterSkillsSummary {
   readonly skillCount: number;
   readonly totalSkillPoints: number;
+}
+
+export interface Wallet extends SourcedRecord {
+  readonly id: WalletId;
+  readonly ownerId: string;
+  readonly ownerName: string;
+  readonly ownerType: WalletOwnerType;
+  readonly name: string;
+  readonly division: number | null;
+  readonly balanceHundredths: bigint;
+  readonly observedAt: string;
+}
+
+export interface JournalEntry extends SourcedRecord {
+  readonly id: string;
+  readonly walletId: WalletId;
+  readonly timestamp: string;
+  readonly type: WalletJournalType;
+  readonly description: string;
+  readonly amountHundredths: bigint;
+  readonly counterpartWalletId: WalletId | null;
+  readonly observedAt: string;
+}
+
+export type IndustryActivity =
+  | "manufacturing"
+  | "research"
+  | "copying"
+  | "invention"
+  | "reactions";
+export type IndustryJobStatus = "active" | "ready" | "paused";
+
+export interface IndustryJob extends SourcedRecord {
+  readonly id: string;
+  readonly characterId: CharacterId;
+  readonly activity: IndustryActivity;
+  readonly status: IndustryJobStatus;
+  readonly runs: number;
+  readonly blueprint: string;
+  readonly facility: string;
+  readonly installerId: CharacterId;
+  readonly startedAt: string;
+  readonly completesAt: string | null;
+  readonly pausedProgressPercent: number | null;
+}
+
+export type CourierContractStatus = "pending" | "active" | "completed";
+
+export interface CourierContract extends SourcedRecord {
+  readonly id: string;
+  readonly characterId: CharacterId;
+  readonly status: CourierContractStatus;
+  readonly origin: string;
+  readonly destination: string;
+  readonly volumeM3: number;
+  readonly rewardHundredths: bigint;
+  readonly collateralHundredths: bigint;
+  readonly deadline: string;
+}
+
+export interface MiningEntry extends SourcedRecord {
+  readonly id: string;
+  readonly characterId: CharacterId;
+  readonly timestamp: string;
+  readonly solarSystem: string;
+  readonly ore: string;
+  readonly quantity: number;
+  readonly estimatedIskHundredths: bigint;
+  readonly basedOn: string;
+  readonly estimatedFor: string;
+  readonly modelVersion: string;
+  readonly warnings: readonly string[];
+}
+
+export type AlertType =
+  | "extractor-expiry"
+  | "launchpad-ready"
+  | "production-interrupted"
+  | "job-complete";
+export type AlertSeverity = "info" | "warning" | "critical";
+
+export interface AlertPreferences {
+  readonly enabledByType: Readonly<Record<AlertType, boolean>>;
+  readonly warningLeadHours: number;
+}
+
+export interface AlertCandidate extends SourcedRecord {
+  readonly id: string;
+  readonly type: AlertType;
+  readonly severity: AlertSeverity;
+  readonly title: string;
+  readonly message: string;
+  readonly location: string;
+  readonly occurredAt: string;
+  readonly href: string;
+}
+
+export interface AppAlert extends AlertCandidate {
+  readonly createdAt: string;
 }

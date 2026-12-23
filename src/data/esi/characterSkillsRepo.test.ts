@@ -27,11 +27,11 @@ describe("ESI character skills repository", () => {
       ),
     ).resolves.toEqual({ skillCount: 2, totalSkillPoints: 4200 });
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://esi.evetech.net/latest/characters/123456/skills/?datasource=tranquility",
+      "https://esi.evetech.net/latest/characters/123456/skills?datasource=tranquility",
       expect.objectContaining({
         headers: {
+          "X-Compatibility-Date": "2026-11-19",
           Authorization: "Bearer test-access-token",
-          "X-Compatibility-Date": "2026-12-22",
         },
       }),
     );
@@ -47,6 +47,6 @@ describe("ESI character skills repository", () => {
         "test-access-token",
         new AbortController().signal,
       ),
-    ).rejects.toThrow("ESI skills request returned HTTP 401.");
+    ).rejects.toThrow("ESI /characters/123456/skills request returned HTTP 401.");
   });
 });

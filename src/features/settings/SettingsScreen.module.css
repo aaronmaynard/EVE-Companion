@@ -1,0 +1,124 @@
+.page {
+  color: var(--color-text);
+}
+
+.header {
+  margin-bottom: 1rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.4rem;
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(1.7rem, 4vw, 2.25rem);
+  font-weight: 500;
+}
+
+.description,
+.note {
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+
+.panel {
+  margin-bottom: 1rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 1rem;
+}
+
+.panel h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.panel fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.panel legend {
+  margin-bottom: 0.5rem;
+  color: var(--color-muted);
+}
+
+.options {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.checkbox {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.checkbox input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--color-accent);
+}
+
+.leadTime {
+  display: grid;
+  max-width: 24rem;
+  gap: 0.4rem;
+  margin-top: 1rem;
+}
+
+.leadTime select {
+  min-height: 2.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  padding: 0.45rem 0.55rem;
+}
+
+.note {
+  margin: 0.75rem 0;
+  font-size: 0.88rem;
+}
+
+.link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--color-accent);
+}
+
+.resetButton {
+  min-height: 2.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0;
+  background: var(--color-selected);
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.55rem 0.85rem;
+}
+
+.resetButton:disabled,
+.leadTime select:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.error {
+  color: var(--color-focus);
+}
+
+.success {
+  color: var(--color-accent);
+}

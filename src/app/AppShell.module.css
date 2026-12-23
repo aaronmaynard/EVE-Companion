@@ -44,11 +44,11 @@
   text-decoration: none;
 }
 
-.brandIcon {
-  width: 1.8rem;
-  height: 1.8rem;
+.brandLogo {
+  width: 2.4rem;
+  height: 2.4rem;
   flex: 0 0 auto;
-  color: var(--color-accent);
+  object-fit: contain;
 }
 
 .readOnly {

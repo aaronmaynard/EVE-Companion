@@ -1,10 +1,10 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { requestedScopes } from "./ssoScopes";
 
 const clientId = "8073f6b88ac24b3e844762dcea0c4e31";
 const metadataUrl = "https://login.eveonline.com/.well-known/oauth-authorization-server";
 const trustedSsoIssuer = "https://login.eveonline.com";
-const requiredScope = "esi-skills.read_skills.v1";
-const allowedScopes = new Set([requiredScope, "publicData"]);
+const allowedScopes = new Set<string>([...requestedScopes, "publicData"]);
 const flowKey = "ecmc:sso:app-flow";
 const callbackKey = "ecmc:sso:app-callback";
 const stateKey = "ecmc:sso:app-state";
@@ -138,7 +138,7 @@ export async function beginEveSsoSignIn(): Promise<void> {
     response_type: "code",
     client_id: clientId,
     redirect_uri: redirectUri,
-    scope: requiredScope,
+    scope: requestedScopes.join(" "),
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",
@@ -200,13 +200,16 @@ async function validateAccessToken(accessToken: string, metadata: SsoMetadata): 
     throw new Error("The EVE SSO token did not include an expiration time.");
   }
   const scopes = parseScopeClaim(payload.scp);
+  const missingScopes = scopes === null
+    ? [...requestedScopes]
+    : requestedScopes.filter((scope) => !scopes.includes(scope));
   if (
     scopes === null ||
-    !scopes.includes(requiredScope) ||
+    missingScopes.length > 0 ||
     scopes.some((scope) => !allowedScopes.has(scope))
   ) {
     const details = scopes !== null
-      ? `Granted scopes: ${scopes.join(", ") || "(none)"}.`
+      ? `Granted scopes: ${scopes.join(", ") || "(none)"}. Missing scopes: ${missingScopes.join(", ") || "(none)"}.`
       : `The scp claim is not a supported scope list (${typeof payload.scp}).`;
     throw new Error(`The EVE SSO token granted unexpected permissions. ${details}`);
   }

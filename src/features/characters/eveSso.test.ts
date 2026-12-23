@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { consumeEveSsoCallback } from "./eveSso";
+import { requestedScopes } from "./ssoScopes";
 
 const clientId = "8073f6b88ac24b3e844762dcea0c4e31";
 const callbackKey = "ecmc:sso:app-callback";
@@ -38,7 +39,7 @@ describe("EVE SSO callback", () => {
     const accessToken = await new SignJWT({
       aud: [clientId, "EVE Online"],
       name: "Synthetic Capsuleer",
-      scp: ["publicData", "esi-skills.read_skills.v1"],
+      scp: ["publicData", ...requestedScopes],
     })
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
       .setIssuer("https://login.eveonline.com")
@@ -103,8 +104,8 @@ describe("EVE SSO callback", () => {
       name: "Synthetic Capsuleer",
       scp: [
         "publicData",
-        "esi-skills.read_skills.v1",
-        "esi-wallet.read_character_wallet.v1",
+        ...requestedScopes,
+        "esi-wallet.read_corporation_wallet.v1",
       ],
     })
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
@@ -135,7 +136,7 @@ describe("EVE SSO callback", () => {
     });
 
     await expect(consumeEveSsoCallback()).rejects.toThrow(
-      "Granted scopes: publicData, esi-skills.read_skills.v1, esi-wallet.read_character_wallet.v1.",
+      /esi-wallet\.read_corporation_wallet\.v1/,
     );
   });
 });

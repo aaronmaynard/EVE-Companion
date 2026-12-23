@@ -1,0 +1,658 @@
+import { formatIsk } from "../../domain/wallet";
+import type {
+  CharacterDetailEntry,
+  CharacterDetailPanelContent,
+  CharacterDetailRecord,
+  CharacterDetailSection,
+  CharacterDetailsProfile,
+  CharacterDetailsRepo,
+  Clock,
+} from "../ports/repositories";
+import { fetchEsiJson, fetchEsiPages } from "./esiClient";
+
+type EsiRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is EsiRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function capturePanel(
+  label: string,
+  signal: AbortSignal,
+  load: () => Promise<CharacterDetailPanelContent>,
+): Promise<CharacterDetailPanelContent> {
+  try {
+    return await load();
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    return { records: [], warnings: [`${label}: ${responseError(error)}`] };
+  }
+}
+
+function requireRecord(value: unknown, source: string): EsiRecord {
+  if (!isRecord(value)) {
+    throw new Error(`ESI returned an invalid ${source} response.`);
+  }
+  return value;
+}
+
+function requireRecords(value: unknown, source: string): EsiRecord[] {
+  if (!Array.isArray(value) || !value.every(isRecord)) {
+    throw new Error(`ESI returned an invalid ${source} response.`);
+  }
+  return value;
+}
+
+function display(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "Not reported";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (Array.isArray(value)) return `${value.length} entries`;
+  return "Present";
+}
+
+function entries(fields: readonly (readonly [string, unknown])[]): CharacterDetailEntry[] {
+  return fields.map(([label, value]) => ({ label, value: display(value) }));
+}
+
+function record(title: string, fields: readonly (readonly [string, unknown])[]): CharacterDetailRecord {
+  return { title, entries: entries(fields) };
+}
+
+function responseError(error: unknown): string {
+  return error instanceof Error ? error.message : "The ESI request failed.";
+}
+
+function isAbortError(error: unknown, signal: AbortSignal): boolean {
+  return signal.aborted || (error instanceof DOMException && error.name === "AbortError");
+}
+
+async function capture(
+  label: string,
+  signal: AbortSignal,
+  load: () => Promise<CharacterDetailRecord[]>,
+): Promise<CharacterDetailPanelContent> {
+  try {
+    return { records: await load(), warnings: [] };
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    return { records: [], warnings: [`${label}: ${responseError(error)}`] };
+  }
+}
+
+function mergePanels(
+  panels: readonly CharacterDetailPanelContent[],
+): CharacterDetailPanelContent {
+  return {
+    records: panels.flatMap(({ records }) => records),
+    warnings: panels.flatMap(({ warnings }) => warnings),
+  };
+}
+
+function requireNumber(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`ESI returned an invalid ${label}.`);
+  }
+  return value;
+}
+
+function toHundredths(value: unknown, label: string): bigint {
+  const amount = requireNumber(value, label);
+  const hundredths = Math.round(amount * 100);
+  if (!Number.isSafeInteger(hundredths)) {
+    throw new Error(`ESI ${label} is outside the supported ISK precision range.`);
+  }
+  return BigInt(hundredths);
+}
+
+function isk(value: unknown, label: string): string {
+  return value === undefined || value === null
+    ? "Not reported"
+    : formatIsk(toHundredths(value, label));
+}
+
+function pathId(value: string): string {
+  return encodeURIComponent(value);
+}
+
+async function loadStatus(
+  characterId: string,
+  token: string,
+  signal: AbortSignal,
+): Promise<CharacterDetailPanelContent> {
+  const characterPath = `/characters/${pathId(characterId)}`;
+  const [location, ship, online] = await Promise.all([
+    fetchEsiJson(`${characterPath}/location`, token, signal),
+    fetchEsiJson(`${characterPath}/ship`, token, signal),
+    fetchEsiJson(`${characterPath}/online`, token, signal),
+  ]);
+  const locationRecord = requireRecord(location, "character location");
+  const shipRecord = requireRecord(ship, "character ship");
+  const onlineRecord = requireRecord(online, "character online status");
+  const statusPanel: CharacterDetailPanelContent = {
+    records: [
+      record("Location", [
+        ["Solar system ID", locationRecord.solar_system_id],
+        ["Station ID", locationRecord.station_id],
+        ["Structure ID", locationRecord.structure_id],
+      ]),
+      record("Current ship", [
+        ["Ship", shipRecord.ship_name],
+        ["Ship type ID", shipRecord.ship_type_id],
+      ]),
+      record("Online status", [
+        ["Online", onlineRecord.online],
+        ["Last login", onlineRecord.last_login],
+        ["Last logout", onlineRecord.last_logout],
+      ]),
+    ],
+    warnings: [],
+  };
+  if (locationRecord.structure_id === undefined || locationRecord.structure_id === null) {
+    return statusPanel;
+  }
+  const structure = await capture("Current structure", signal, async () => {
+    const structureValue = await fetchEsiJson(
+      `/universe/structures/${pathId(display(locationRecord.structure_id))}`,
+      token,
+      signal,
+    );
+    const structureRecord = requireRecord(structureValue, "current structure");
+    return [record("Current structure details", [
+      ["Name", structureRecord.name],
+      ["Type ID", structureRecord.type_id],
+      ["Solar system ID", structureRecord.solar_system_id],
+    ])];
+  });
+  return mergePanels([statusPanel, structure]);
+}
+
+async function loadSkills(
+  characterId: string,
+  token: string,
+  signal: AbortSignal,
+): Promise<CharacterDetailPanelContent> {
+  const path = `/characters/${pathId(characterId)}`;
+  const [skillsValue, queueValue, attributesValue, clonesValue, implantsValue] = await Promise.all([
+    fetchEsiJson(`${path}/skills`, token, signal),
+    fetchEsiJson(`${path}/skillqueue`, token, signal),
+    fetchEsiJson(`${path}/attributes`, token, signal),
+    fetchEsiJson(`${path}/clones`, token, signal),
+    fetchEsiJson(`${path}/implants`, token, signal),
+  ]);
+  const skills = requireRecord(skillsValue, "character skills");
+  const queue = requireRecords(queueValue, "skill queue");
+  const attributes = requireRecord(attributesValue, "character attributes");
+  const clones = requireRecord(clonesValue, "character clones");
+  if (!Array.isArray(implantsValue) || !implantsValue.every((item) => typeof item === "number")) {
+    throw new Error("ESI returned an invalid active implants response.");
+  }
+  const activeQueue = queue.filter((item) => item.finish_date !== undefined);
+  return {
+    records: [
+      record("Skills", [
+        ["Trained skills", requireRecords(skills.skills, "trained skills").length],
+        ["Total skill points", skills.total_sp],
+        ["Unallocated skill points", skills.unallocated_sp],
+      ]),
+      record("Attributes", [
+        ["Intelligence", attributes.intelligence],
+        ["Memory", attributes.memory],
+        ["Perception", attributes.perception],
+        ["Willpower", attributes.willpower],
+        ["Charisma", attributes.charisma],
+      ]),
+      record("Skill queue", [
+        ["Queued skills", queue.length],
+        ["Timed entries", activeQueue.length],
+        ["Next skill finish", activeQueue[0]?.finish_date],
+      ]),
+      record("Clones and implants", [
+        ["Home location", isRecord(clones.home_location) ? clones.home_location.location_id : undefined],
+        ["Jump clones", Array.isArray(clones.jump_clones) ? clones.jump_clones.length : undefined],
+        ["Active implants", implantsValue.join(", ") || "None"],
+      ]),
+    ],
+    warnings: [],
+  };
+}
+
+async function loadWallets(
+  characterId: string,
+  corporationId: string | null,
+  token: string,
+  signal: AbortSignal,
+): Promise<CharacterDetailPanelContent> {
+  const personal = await capture("Character wallet", signal, async () => {
+    const balance = await fetchEsiJson(
+      `/characters/${pathId(characterId)}/wallet`,
+      token,
+      signal,
+    );
+    return [record("Character wallet", [["Balance", isk(balance, "character wallet balance")]])];
+  });
+  if (corporationId === null) return personal;
+
+  const corporation = await capture("Corporation wallets", signal, async () => {
+    const walletValue = await fetchEsiJson(
+      `/corporations/${pathId(corporationId)}/wallets`,
+      token,
+      signal,
+    );
+    const wallets = requireRecords(walletValue, "corporation wallets");
+    return wallets.map((wallet) => {
+      const division = requireNumber(wallet.division, "wallet division");
+      return record(`Corporation wallet ${division}`, [
+        ["Division", division],
+        ["Balance", isk(wallet.balance, "corporation wallet balance")],
+      ]);
+    });
+  });
+  const divisions = await capture("Corporation wallet divisions", signal, async () => {
+    const divisionValue = await fetchEsiJson(
+      `/corporations/${pathId(corporationId)}/divisions`,
+      token,
+      signal,
+    );
+    const divisions = requireRecord(divisionValue, "corporation divisions");
+    if (!Array.isArray(divisions.wallet)) {
+      throw new Error("ESI returned an invalid corporation wallet divisions response.");
+    }
+    return divisions.wallet.filter(isRecord).map((division) =>
+      record(`Wallet division ${display(division.division)}`, [["Name", division.name]]),
+    );
+  });
+  return mergePanels([personal, corporation, divisions]);
+}
+
+async function loadPlanets(
+  characterId: string,
+  token: string,
+  signal: AbortSignal,
+): Promise<CharacterDetailPanelContent> {
+  const planetsValue = await fetchEsiJson(
+    `/characters/${pathId(characterId)}/planets`,
+    token,
+    signal,
+  );
+  const planets = requireRecords(planetsValue, "character planets");
+  const records: CharacterDetailRecord[] = [];
+  const warnings: string[] = [];
+  for (const planet of planets) {
+    const planetId = display(planet.planet_id);
+    records.push(record(`Planet ${planetId}`, [
+      ["Type", planet.planet_type],
+      ["Solar system ID", planet.solar_system_id],
+      ["Last update", planet.last_update],
+      ["Pins", planet.num_pins],
+      ["Upgrade level", planet.upgrade_level],
+    ]));
+    try {
+      const layoutValue = await fetchEsiJson(
+        `/characters/${pathId(characterId)}/planets/${pathId(planetId)}`,
+        token,
+        signal,
+      );
+      const layout = requireRecord(layoutValue, "colony layout");
+      const pins = requireRecords(layout.pins, "colony pins");
+      const links = requireRecords(layout.links, "colony links");
+      const routes = requireRecords(layout.routes, "colony routes");
+      for (const pin of pins) {
+        const contents = requireRecords(pin.contents ?? [], "pin contents");
+        records.push(record(`Pin ${display(pin.pin_id)}`, [
+          ["Type ID", pin.type_id],
+          ["Latitude", pin.latitude],
+          ["Longitude", pin.longitude],
+          ["Expiry", pin.expiry_time],
+          ["Contents", contents.map((content) => `${display(content.type_id)}: ${display(content.amount)}`).join(", ") || "None"],
+        ]));
+      }
+      for (const link of links) {
+        records.push(record("Colony link", [
+          ["Source pin", link.source_pin_id],
+          ["Destination pin", link.destination_pin_id],
+          ["Link level", link.link_level],
+        ]));
+      }
+      for (const route of routes) {
+        records.push(record("Colony route", [
+          ["Source pin", route.source_pin_id],
+          ["Destination pin", route.destination_pin_id],
+          ["Content type ID", route.content_type_id],
+          ["Quantity", route.quantity],
+          ["Waypoints", route.waypoints],
+        ]));
+      }
+    } catch (error) {
+      if (isAbortError(error, signal)) throw error;
+      warnings.push(`Planet ${planetId} layout: ${responseError(error)}`);
+    }
+  }
+  if (planets.length === 0) records.push(record("Planetary industry", [["Colonies", "None"]]));
+  return { records, warnings };
+}
+
+function contractRecord(contract: EsiRecord, kind: string): CharacterDetailRecord {
+  return record(`${kind} contract ${display(contract.contract_id)}`, [
+    ["Type", contract.type],
+    ["Status", contract.status],
+    ["Availability", contract.availability],
+    ["Title", contract.title],
+    ["Start location ID", contract.start_location_id],
+    ["End location ID", contract.end_location_id],
+    ["Reward", isk(contract.reward, "contract reward")],
+    ["Collateral", isk(contract.collateral, "contract collateral")],
+    ["Volume m³", contract.volume],
+    ["Issued", contract.date_issued],
+    ["Expires", contract.date_expired],
+  ]);
+}
+
+async function loadContracts(
+  characterId: string,
+  corporationId: string | null,
+  token: string,
+  signal: AbortSignal,
+): Promise<CharacterDetailPanelContent> {
+  const personal = await capture("Character contracts", signal, async () => {
+    const value = await fetchEsiPages(
+      `/characters/${pathId(characterId)}/contracts`,
+      token,
+      signal,
+    );
+    const contracts = value.flatMap((page) => requireRecords(page, "character contracts"));
+    return contracts.map((contract) => contractRecord(contract, "Character"));
+  });
+  if (corporationId === null) return personal;
+  const corporation = await capture("Corporation contracts", signal, async () => {
+    const value = await fetchEsiPages(
+      `/corporations/${pathId(corporationId)}/contracts`,
+      token,
+      signal,
+    );
+    const contracts = value.flatMap((page) => requireRecords(page, "corporation contracts"));
+    return contracts.map((contract) => contractRecord(contract, "Corporation"));
+  });
+  return mergePanels([personal, corporation]);
+}
+
+function jobRecord(job: EsiRecord, kind: string): CharacterDetailRecord {
+  return record(`${kind} job ${display(job.job_id)}`, [
+    ["Activity ID", job.activity_id],
+    ["Status", job.status],
+    ["Runs", job.runs],
+    ["Facility ID", job.facility_id],
+    ["Blueprint type ID", job.blueprint_type_id],
+    ["Installer ID", job.installer_id],
+    ["Start", job.start_date],
+    ["End", job.end_date],
+  ]);
+}
+
+async function loadJobs(
+  characterId: string,
+  corporationId: string | null,
+  token: string,
+  signal: AbortSignal,
+): Promise<CharacterDetailPanelContent> {
+  const personal = await capture("Character industry jobs", signal, async () => {
+    const value = await fetchEsiJson(
+      `/characters/${pathId(characterId)}/industry/jobs`,
+      token,
+      signal,
+      { include_completed: "false" },
+    );
+    return requireRecords(value, "character industry jobs").map((job) => jobRecord(job, "Character"));
+  });
+  if (corporationId === null) return personal;
+  const corporation = await capture("Corporation industry jobs", signal, async () => {
+    const value = await fetchEsiPages(
+      `/corporations/${pathId(corporationId)}/industry/jobs`,
+      token,
+      signal,
+      { include_completed: "false" },
+    );
+    return value
+      .flatMap((page) => requireRecords(page, "corporation industry jobs"))
+      .map((job) => jobRecord(job, "Corporation"));
+  });
+  return mergePanels([personal, corporation]);
+}
+
+async function loadMining(
+  characterId: string,
+  corporationId: string | null,
+  token: string,
+  signal: AbortSignal,
+): Promise<CharacterDetailPanelContent> {
+  const personal = await capture("Character mining ledger", signal, async () => {
+    const value = await fetchEsiPages(
+      `/characters/${pathId(characterId)}/mining`,
+      token,
+      signal,
+    );
+    const entries = value.flatMap((page) => requireRecords(page, "character mining ledger"));
+    return entries.map((entry) => record(`Mining ${display(entry.date)}`, [
+      ["Solar system ID", entry.solar_system_id],
+      ["Ore type ID", entry.type_id],
+      ["Quantity", entry.quantity],
+    ]));
+  });
+  if (corporationId === null) return personal;
+
+  const extractionsPanel = await capture("Corporation moon extractions", signal, async () => {
+    const extractionPages = await fetchEsiPages(
+      `/corporation/${pathId(corporationId)}/mining/extractions`,
+      token,
+      signal,
+    );
+    const extractions = extractionPages.flatMap((page) =>
+      requireRecords(page, "corporation mining extractions"),
+    );
+    return extractions.map((extraction) =>
+      record(`Extraction ${display(extraction.moon_id)}`, [
+        ["Structure ID", extraction.structure_id],
+        ["Start", extraction.extraction_start_time],
+        ["Chunk arrival", extraction.chunk_arrival_time],
+        ["Natural decay", extraction.natural_decay_time],
+      ]),
+    );
+  });
+  const observersPanel = await capturePanel("Corporation mining observers", signal, async () => {
+    const observerPages = await fetchEsiPages(
+      `/corporation/${pathId(corporationId)}/mining/observers`,
+      token,
+      signal,
+    );
+    const observers = observerPages.flatMap((page) =>
+      requireRecords(page, "corporation mining observers"),
+    );
+    const records: CharacterDetailRecord[] = [
+      record("Corporation mining observers", [["Observers", observers.length]]),
+    ];
+    const warnings: string[] = [];
+    for (const observer of observers) {
+      let observationPages: unknown[];
+      try {
+        observationPages = await fetchEsiPages(
+          `/corporation/${pathId(corporationId)}/mining/observers/${pathId(display(observer.observer_id))}`,
+          token,
+          signal,
+        );
+      } catch (error) {
+        if (isAbortError(error, signal)) throw error;
+        warnings.push(`Mining observer ${display(observer.observer_id)}: ${responseError(error)}`);
+        continue;
+      }
+      const observations = observationPages.flatMap((page) =>
+        requireRecords(page, "observed corporation mining"),
+      );
+      for (const observation of observations) {
+        records.push(record(`Observer ${display(observer.observer_id)} · ${display(observation.type_id)}`, [
+          ["Character ID", observation.character_id],
+          ["Quantity", observation.quantity],
+          ["Recorded corporation ID", observation.recorded_corporation_id],
+          ["Last updated", observation.last_updated ?? observer.last_updated],
+        ]));
+      }
+    }
+    return { records, warnings };
+  });
+  return mergePanels([personal, extractionsPanel, observersPanel]);
+}
+
+async function loadCorporation(
+  corporationId: string | null,
+  token: string,
+  signal: AbortSignal,
+): Promise<CharacterDetailPanelContent> {
+  if (corporationId === null) {
+    return { records: [], warnings: ["This character has no current corporation."] };
+  }
+  const structuresPanel = await capture("Corporation structures", signal, async () => {
+    const structurePages = await fetchEsiPages(
+      `/corporations/${pathId(corporationId)}/structures`,
+      token,
+      signal,
+    );
+    const structures = structurePages.flatMap((page) =>
+      requireRecords(page, "corporation structures"),
+    );
+    return structures.map((structure) => record(`Structure ${display(structure.name)}`, [
+      ["Structure ID", structure.structure_id],
+      ["System ID", structure.system_id],
+      ["Type ID", structure.type_id],
+      ["State", structure.state],
+      ["Fuel expiry", structure.fuel_expires],
+    ]));
+  });
+  const officesPanel = await capture("Corporation customs offices", signal, async () => {
+    const officePages = await fetchEsiPages(
+      `/corporations/${pathId(corporationId)}/customs_offices`,
+      token,
+      signal,
+    );
+    const offices = officePages.flatMap((page) =>
+      requireRecords(page, "corporation customs offices"),
+    );
+    const officeRecords = offices.map((office) => record(`Customs office ${display(office.office_id)}`, [
+      ["System ID", office.system_id],
+      ["Type ID", office.type_id],
+      ["Corporation tax rate", office.corporation_tax_rate],
+      ["Alliance tax rate", office.alliance_tax_rate],
+    ]));
+    return officeRecords;
+  });
+  return mergePanels([structuresPanel, officesPanel]);
+}
+
+export function createEsiCharacterDetailsRepo(clock: Clock): CharacterDetailsRepo {
+  async function getProfile(characterId: string, signal: AbortSignal): Promise<CharacterDetailsProfile> {
+    const characterValue = await fetchEsiJson(
+      `/characters/${pathId(characterId)}`,
+      null,
+      signal,
+    );
+    const character = requireRecord(characterValue, "character profile");
+    if (typeof character.name !== "string" || character.name.length === 0) {
+      throw new Error("ESI returned an invalid character name.");
+    }
+    if (
+      character.corporation_id !== undefined &&
+      character.corporation_id !== null &&
+      typeof character.corporation_id !== "number"
+    ) {
+      throw new Error("ESI returned an invalid character corporation ID.");
+    }
+    const corporationId = typeof character.corporation_id === "number"
+      ? String(character.corporation_id)
+      : null;
+    if (corporationId === null) {
+      return {
+        characterId,
+        characterName: character.name,
+        corporationId: null,
+        corporationName: null,
+        corporationTicker: null,
+        warnings: [],
+        source: "esi",
+        observedAt: clock.now().toISOString(),
+      };
+    }
+    try {
+      const corporationValue = await fetchEsiJson(
+        `/corporations/${pathId(corporationId)}`,
+        null,
+        signal,
+      );
+      const corporation = requireRecord(corporationValue, "corporation profile");
+      return {
+        characterId,
+        characterName: character.name,
+        corporationId,
+        corporationName: typeof corporation.name === "string" ? corporation.name : null,
+        corporationTicker: typeof corporation.ticker === "string" ? corporation.ticker : null,
+        warnings: [],
+        source: "esi",
+        observedAt: clock.now().toISOString(),
+      };
+    } catch (error) {
+      if (isAbortError(error, signal)) throw error;
+      return {
+        characterId,
+        characterName: character.name,
+        corporationId,
+        corporationName: null,
+        corporationTicker: null,
+        warnings: [`Corporation profile: ${responseError(error)}`],
+        source: "esi",
+        observedAt: clock.now().toISOString(),
+      };
+    }
+  }
+
+  async function loadPanel(
+    section: CharacterDetailSection,
+    characterId: string,
+    corporationId: string | null,
+    accessToken: string,
+    signal: AbortSignal,
+  ) {
+    let panel: CharacterDetailPanelContent;
+    switch (section) {
+      case "status":
+        panel = await loadStatus(characterId, accessToken, signal);
+        break;
+      case "skills":
+        panel = await loadSkills(characterId, accessToken, signal);
+        break;
+      case "wallet":
+        panel = await loadWallets(characterId, corporationId, accessToken, signal);
+        break;
+      case "pi":
+        panel = await capturePanel("Planetary industry", signal, () =>
+          loadPlanets(characterId, accessToken, signal),
+        );
+        break;
+      case "contracts":
+        panel = await loadContracts(characterId, corporationId, accessToken, signal);
+        break;
+      case "jobs":
+        panel = await loadJobs(characterId, corporationId, accessToken, signal);
+        break;
+      case "mining":
+        panel = await loadMining(characterId, corporationId, accessToken, signal);
+        break;
+      case "corporation":
+        panel = await loadCorporation(corporationId, accessToken, signal);
+        break;
+      default: {
+        const exhaustive: never = section;
+        throw new Error(`Unsupported character detail section: ${exhaustive}`);
+      }
+    }
+    return { ...panel, source: "esi" as const, observedAt: clock.now().toISOString() };
+  }
+
+  return { getProfile, loadPanel };
+}

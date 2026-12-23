@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import type { CharacterSkillsSummary } from "../../domain/models";
 import { useAppServices } from "../../app/services";
 import {
@@ -9,6 +10,7 @@ import {
   writeCharacterSessions,
   type EveCharacterSession,
 } from "./eveSso";
+import { requestedScopes } from "./ssoScopes";
 import styles from "./CharacterConnections.module.css";
 
 type SkillsState =
@@ -153,8 +155,8 @@ export function CharacterConnections() {
   return (
     <div className={styles.connection}>
       <p className={styles.description}>
-        Link characters one at a time through EVE SSO. This first live-data check requests only
-        read-only skill access.
+        Link characters one at a time through EVE SSO to access read-only character and corporation
+        data.
       </p>
       <div className={styles.actions}>
         <button
@@ -165,7 +167,12 @@ export function CharacterConnections() {
         >
           {isConnecting ? "Opening EVE SSO..." : "Connect a character"}
         </button>
-        <span className={styles.scope}>esi-skills.read_skills.v1</span>
+        <details className={styles.scopeDetails}>
+          <summary>{requestedScopes.length} ESI scopes requested</summary>
+          <ul className={styles.scopeList}>
+            {requestedScopes.map((scope) => <li key={scope}>{scope}</li>)}
+          </ul>
+        </details>
       </div>
       <p className={styles.notice}>
         Access tokens stay in this browser tab and are cleared when the tab closes or a character
@@ -204,6 +211,9 @@ export function CharacterConnections() {
                       {result?.status === "error" ? result.message : "Live skill data is unavailable."}
                     </p>
                   )}
+                  <Link className={styles.detailsLink} to={`/characters/${session.characterId}`}>
+                    Character details
+                  </Link>
                 </div>
                 <button
                   aria-label={`Remove ${session.characterName} from this tab`}

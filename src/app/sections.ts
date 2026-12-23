@@ -21,13 +21,13 @@ export const sections = [
     label: "Notifications",
     path: "/notifications",
     icon: "notifications",
-    description: "App-generated alerts are planned for a later milestone.",
+    description: "App-generated alerts from PI snapshots and industry jobs.",
   },
   {
     label: "Settings",
     path: "/settings",
     icon: "settings",
-    description: "Character settings, alert preferences, and data reset are planned.",
+    description: "Configure alert preferences and reset saved alert data.",
   },
 ] as const;
 

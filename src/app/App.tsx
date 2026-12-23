@@ -1,8 +1,24 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AppShell } from "./AppShell";
 import { CharacterConnections } from "../features/characters/CharacterConnections";
+import { CharacterDetailsScreen } from "../features/characters/CharacterDetailsScreen";
+import { IndustryScreen } from "../features/industry/IndustryScreen";
+import {
+  CourierContractsScreen,
+  IndustryJobsScreen,
+  MiningLedgerScreen,
+} from "../features/industry/IndustryListsScreen";
+import { PlanetaryIndustryScreen } from "../features/pi/PlanetaryIndustryScreen";
+import { WalletScreen } from "../features/wallet/WalletScreen";
+import { NotificationsScreen } from "../features/notifications/NotificationsScreen";
+import { SettingsScreen } from "../features/settings/SettingsScreen";
 import { sections, type Section } from "./sections";
 import styles from "./AppShell.module.css";
+
+function CharacterDetailsRoute() {
+  const { characterId = "" } = useParams();
+  return <CharacterDetailsScreen characterId={characterId} key={characterId} />;
+}
 
 function SectionScreen({ section }: { section: Section }) {
   return (
@@ -43,13 +59,33 @@ export function ApplicationRoutes() {
     <Routes>
       <Route element={<AppShell />} path="/">
         <Route element={<Navigate replace to="/wallet" />} index />
-        {sections.map((section) => (
+        <Route element={<WalletScreen />} path="wallet" />
+        <Route element={<WalletScreen />} path="wallet/:walletId" />
+        <Route element={<IndustryScreen />} path="industry" />
+        <Route element={<IndustryJobsScreen />} path="industry/jobs/:activity" />
+        <Route element={<CourierContractsScreen />} path="industry/courier" />
+        <Route element={<MiningLedgerScreen />} path="industry/mining" />
+        <Route element={<NotificationsScreen />} path="notifications" />
+        <Route element={<SettingsScreen />} path="settings" />
+        <Route element={<PlanetaryIndustryScreen />} path="industry/pi" />
+        <Route element={<PlanetaryIndustryScreen />} path="industry/pi/:characterId" />
+        <Route element={<PlanetaryIndustryScreen />} path="industry/pi/:characterId/:planetId" />
+        <Route element={<CharacterDetailsRoute />} path="characters/:characterId" />
+        {sections
+          .filter(
+            (section) =>
+              section.path !== "/wallet" &&
+              section.path !== "/industry" &&
+              section.path !== "/notifications" &&
+              section.path !== "/settings",
+          )
+          .map((section) => (
           <Route
             element={<SectionScreen section={section} />}
             key={section.path}
             path={section.path.slice(1)}
           />
-        ))}
+          ))}
         <Route element={<Navigate replace to="/wallet" />} path="*" />
       </Route>
     </Routes>
