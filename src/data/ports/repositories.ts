@@ -143,13 +143,18 @@ export interface CharacterDetailsProfile {
 }
 
 export interface CharacterDetailsRepo {
-  getProfile(characterId: CharacterId, signal: AbortSignal): Promise<CharacterDetailsProfile>;
+  getProfile(
+    characterId: CharacterId,
+    signal: AbortSignal,
+    forceRefresh?: boolean,
+  ): Promise<CharacterDetailsProfile>;
   loadPanel(
     section: CharacterDetailSection,
     characterId: CharacterId,
     corporationId: CorporationId | null,
     accessToken: string,
     signal: AbortSignal,
+    forceRefresh?: boolean,
   ): Promise<CharacterDetailPanel>;
 }
 

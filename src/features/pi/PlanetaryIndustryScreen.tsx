@@ -8,8 +8,10 @@ import {
   isPiSnapshotFresh,
   type PiSchematicMaterial,
 } from "../../domain/piReadings";
+import { requiresImmediatePiAction } from "../../domain/piNotifications";
 import { useAppServices } from "../../app/services";
 import { useLiveCharacterPanels, type LiveCharacterPanelEntry } from "../characters/useLiveCharacterPanels";
+import { toPiNotificationCharacters } from "./notificationSnapshots";
 import { orderColonyStructures } from "./orderColonyStructures";
 import { EveImage } from "../../ui/EveImage";
 import styles from "./PlanetaryIndustryScreen.module.css";
@@ -37,6 +39,21 @@ function formatDate(value: string): string {
 
 function titleCase(value: string): string {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function ImmediateActionIcon() {
+  return (
+    <svg
+      aria-label="Immediate action required"
+      className={styles.immediateActionIcon}
+      role="img"
+      viewBox="0 0 20 20"
+    >
+      <circle cx="10" cy="10" fill="#d83c48" r="9" />
+      <path d="M10 5.2v5.3" fill="none" stroke="#fff" strokeLinecap="round" strokeWidth="2" />
+      <circle cx="10" cy="14.1" fill="#fff" r="1" />
+    </svg>
+  );
 }
 
 function SectionRecords({
@@ -392,9 +409,11 @@ function PinSection({
 function PlanetTile({
   characterId,
   record,
+  requiresImmediateAction,
 }: {
   readonly characterId: string;
   readonly record: CharacterDetailRecord;
+  readonly requiresImmediateAction: boolean;
 }) {
   const planetId = record.groupId ?? record.title.replace("Planet ", "");
   const resolvedType = field(record, "Planet type name");
@@ -409,7 +428,10 @@ function PlanetTile({
         src={typeIconUrl(record.typeId, 64)}
       />
       <span className={styles.planetInfo}>
-        <strong>{record.title}</strong>
+        <strong className={styles.planetName}>
+          <span>{record.title}</span>
+          {requiresImmediateAction && <ImmediateActionIcon />}
+        </strong>
         <small>{planetType} · {field(record, "Solar system")}</small>
         <small>{field(record, "Pins")} structures · Updated {formatDate(field(record, "Last update"))}</small>
       </span>
@@ -444,10 +466,12 @@ function PlanetHero({
   planet,
   characterId,
   characterName,
+  requiresImmediateAction,
 }: {
   readonly planet: CharacterDetailRecord;
   readonly characterId: string;
   readonly characterName: string;
+  readonly requiresImmediateAction: boolean;
 }) {
   const resolvedType = field(planet, "Planet type name");
   const planetType = resolvedType === "Not reported" ? titleCase(field(planet, "Type")) : resolvedType;
@@ -463,7 +487,10 @@ function PlanetHero({
         />
         <div className={styles.heroTitle}>
           <p className={styles.eyebrow}>Planetary colony</p>
-          <h2>{planet.title}</h2>
+          <h2 className={styles.planetName}>
+            <span>{planet.title}</span>
+            {requiresImmediateAction && <ImmediateActionIcon />}
+          </h2>
           <p>{planetType} · {field(planet, "Solar system")}</p>
         </div>
       </div>
@@ -498,6 +525,14 @@ export function PlanetaryIndustryScreen() {
   const { characterId: routeCharacterId, planetId: routePlanetId } = useParams();
   const entries = state.status === "ready" ? state.entries : [];
   const selectedEntry = entries.find((entry) => entry.session.characterId === routeCharacterId);
+  const notificationCharacter = selectedEntry
+    ? toPiNotificationCharacters([selectedEntry])[0]
+    : undefined;
+  const immediatePlanetIds = new Set(
+    notificationCharacter?.planets
+      .filter((planet) => requiresImmediatePiAction(planet, now))
+      .map(({ id }) => id) ?? [],
+  );
   const allRecords = selectedEntry?.panel?.records ?? [];
   const planets = allRecords.filter((record) => record.kind === "planet");
   const selectedPlanetRecords = routePlanetId
@@ -588,6 +623,7 @@ export function PlanetaryIndustryScreen() {
                   characterId={selectedEntry.session.characterId}
                   key={record.groupId ?? record.title}
                   record={record}
+                  requiresImmediateAction={immediatePlanetIds.has(record.recordId ?? record.groupId ?? record.title)}
                 />
               ))}
             </div>
@@ -606,6 +642,9 @@ export function PlanetaryIndustryScreen() {
               characterId={selectedEntry.session.characterId}
               characterName={selectedEntry.profile?.characterName ?? selectedEntry.session.characterName}
               planet={selectedPlanet}
+              requiresImmediateAction={immediatePlanetIds.has(
+                selectedPlanet.recordId ?? selectedPlanet.groupId ?? selectedPlanet.title,
+              )}
             />
           )}
           {selectedPlanet && (

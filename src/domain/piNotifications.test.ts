@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createDefaultAlertPreferences } from "./alerts";
 import {
   generatePiSnapshotAlerts,
+  requiresImmediatePiAction,
   type PiNotificationCharacter,
 } from "./piNotifications";
 
@@ -68,6 +69,7 @@ describe("PI snapshot notifications", () => {
     expect(candidates.every(({ source }) => source === "esi")).toBe(true);
     expect(candidates.find(({ type }) => type === "factory-input-shortage")?.message)
       .toContain("not a reported facility fault");
+    expect(requiresImmediatePiAction(character.planets[0]!, now)).toBe(true);
   });
 
   it("does not alert from stale PI snapshots", () => {
@@ -84,5 +86,34 @@ describe("PI snapshot notifications", () => {
       createDefaultAlertPreferences(),
       now,
     )).toEqual([]);
+    expect(requiresImmediatePiAction(staleCharacter.planets[0]!, now)).toBe(false);
+  });
+
+  it("does not classify a future extractor expiry as immediate action", () => {
+    const characterWithSoonExpiry: PiNotificationCharacter = {
+      ...character,
+      planets: character.planets.map((planet) => ({
+        ...planet,
+        pins: planet.pins.map((pin) => pin.kind === "extractor"
+          ? {
+            ...pin,
+            reading: {
+              ...pin.reading,
+              extractorProgram: { expiresAt: "2026-01-01T13:00:00.000Z" },
+            },
+          }
+          : pin.kind === "storage"
+            ? {
+              ...pin,
+              reading: {
+                ...pin.reading,
+                contents: [{ typeId: 34, name: "Tritanium", quantity: 50, volumeM3: 1 }],
+              },
+            }
+            : pin),
+      })),
+    };
+
+    expect(requiresImmediatePiAction(characterWithSoonExpiry.planets[0]!, now)).toBe(false);
   });
 });

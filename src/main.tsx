@@ -13,7 +13,7 @@ import "./styles/tokens.css";
 const rootElement = document.getElementById("root");
 const clock = { now: () => new Date() };
 const appServices = {
-  characterSkills: createEsiCharacterSkillsRepo(),
+  characterSkills: createEsiCharacterSkillsRepo(clock),
   characterDetails: createEsiCharacterDetailsRepo(clock),
   alerts: createIndexedDbAlertRepository(),
   clock,

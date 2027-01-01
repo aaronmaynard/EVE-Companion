@@ -46,6 +46,37 @@ function addIfEnabled(
   }
 }
 
+function extractorExpiry(
+  pin: PiNotificationPin,
+  nowMs: number,
+  leadMs: number,
+): { readonly expiresAt: string; readonly expired: boolean } | null {
+  const expiresAt = pin.reading.extractorProgram?.expiresAt;
+  if (pin.kind !== "extractor" || typeof expiresAt !== "string") return null;
+  const expiresAtMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs - nowMs > leadMs) return null;
+  return { expiresAt, expired: expiresAtMs <= nowMs };
+}
+
+function fullStorageUsage(pin: PiNotificationPin) {
+  if (pin.kind !== "launchpad" && pin.kind !== "storage") return null;
+  const usage = calculatePiStorageUsage(pin.reading.contents, pin.reading.capacityM3);
+  return usage && usage.percentage >= 100 ? usage : null;
+}
+
+export function requiresImmediatePiAction(
+  planet: PiNotificationPlanet,
+  now: Date,
+): boolean {
+  if (!Number.isFinite(now.getTime()) || !isPiSnapshotFresh(planet.lastUpdated, now)) {
+    return false;
+  }
+  const nowMs = now.getTime();
+  return planet.pins.some((pin) =>
+    extractorExpiry(pin, nowMs, 0)?.expired === true || fullStorageUsage(pin) !== null,
+  );
+}
+
 export function generatePiSnapshotAlerts(
   characters: readonly PiNotificationCharacter[],
   preferences: AlertPreferences,
@@ -75,12 +106,9 @@ export function generatePiSnapshotAlerts(
       const href = `/industry/pi/${encodeURIComponent(character.id)}/${encodeURIComponent(planet.id)}`;
 
       for (const pin of planet.pins) {
-        if (pin.kind === "extractor") {
-          const expiresAt = pin.reading.extractorProgram?.expiresAt;
-          if (typeof expiresAt !== "string") continue;
-          const expiresAtMs = expiresAt ? Date.parse(expiresAt) : NaN;
-          if (!Number.isFinite(expiresAtMs) || expiresAtMs - nowMs > leadMs) continue;
-          const expired = expiresAtMs <= nowMs;
+        const expiry = extractorExpiry(pin, nowMs, leadMs);
+        if (expiry) {
+          const { expiresAt, expired } = expiry;
           addIfEnabled(candidates, preferences, {
             id: `pi-extractor-expiry:${character.id}:${planet.id}:${pin.id}:${expiresAt}`,
             type: "extractor-expiry",
@@ -96,12 +124,8 @@ export function generatePiSnapshotAlerts(
           });
         }
 
-        if (pin.kind === "launchpad" || pin.kind === "storage") {
-          const usage = calculatePiStorageUsage(
-            pin.reading.contents,
-            pin.reading.capacityM3,
-          );
-          if (!usage || usage.percentage < 100) continue;
+        const usage = fullStorageUsage(pin);
+        if (usage) {
           addIfEnabled(candidates, preferences, {
             id: `pi-storage-full:${character.id}:${planet.id}:${pin.id}`,
             type: "storage-full",

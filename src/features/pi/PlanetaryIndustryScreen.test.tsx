@@ -151,6 +151,57 @@ const characterDetails: CharacterDetailsRepo = {
   },
 };
 
+function characterDetailsWithImmediateAction(lastUpdated: string): CharacterDetailsRepo {
+  return {
+    ...characterDetails,
+    async loadPanel(section, characterId, corporationId, accessToken, signal) {
+      const panel = await characterDetails.loadPanel(
+        section,
+        characterId,
+        corporationId,
+        accessToken,
+        signal,
+      );
+      if (section !== "pi") return panel;
+      return {
+        ...panel,
+        records: panel.records.map((record) => {
+          if (record.kind === "planet") {
+            return {
+              ...record,
+              entries: record.entries.map((entry) => entry.label === "Last update"
+                ? { ...entry, value: lastUpdated }
+                : entry),
+            };
+          }
+          if (record.title === "Extractor Control Unit" && record.piPin) {
+            return {
+              ...record,
+              piPin: {
+                ...record.piPin,
+                extractorProgram: {
+                  ...(record.piPin.extractorProgram ?? {}),
+                  expiresAt: "2027-01-01T11:00:00.000Z",
+                },
+              },
+            };
+          }
+          if (record.title === "Storage Facility" && record.piPin) {
+            return {
+              ...record,
+              piPin: {
+                ...record.piPin,
+                contents: [{ typeId: 34, name: "Tritanium", quantity: 100, volumeM3: 1 }],
+              },
+            };
+          }
+          return record;
+        }),
+      };
+    },
+  };
+}
+
 beforeEach(() => {
   sessionStorage.clear();
   vi.mocked(readCharacterSessions).mockReturnValue([]);
@@ -202,6 +253,7 @@ describe("planetary industry screen", () => {
       "https://images.evetech.net/types/2016/icon?size=128",
     );
     expect(screen.getByRole("img", { name: "Test Character character portrait" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Immediate action required" })).not.toBeInTheDocument();
     expect(screen.getByText(/Jita \(30000142\)/)).toBeVisible();
     expect(screen.getByRole("heading", { name: "Barren Command Center" })).toBeVisible();
     expect(screen.getByText("Tritanium × 50")).toBeVisible();
@@ -273,5 +325,42 @@ describe("planetary industry screen", () => {
     expect(screen.queryByText(/Likely waiting for resources/)).not.toBeInTheDocument();
     expect(screen.getByText(/Resource status is unknown because this snapshot is stale/))
       .toBeVisible();
+  });
+
+  it("marks fresh planets needing immediate action in the list and detail header", async () => {
+    vi.mocked(readCharacterSessions).mockReturnValue([session]);
+    const user = userEvent.setup();
+    render(
+      <AppServicesProvider services={createTestServices(
+        characterDetailsWithImmediateAction("2027-01-01T00:00:00.000Z"),
+        { now: () => new Date("2027-01-02T12:00:00.000Z") },
+      )}>
+        <MemoryRouter initialEntries={["/industry/pi/101"]}>
+          <ApplicationRoutes />
+        </MemoryRouter>
+      </AppServicesProvider>,
+    );
+
+    expect(await screen.findByRole("img", { name: "Immediate action required" })).toBeVisible();
+    await user.click(screen.getByRole("link", { name: /Jita I/ }));
+    expect(await screen.findByRole("heading", { name: /Jita I/ })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Immediate action required" })).toBeVisible();
+  });
+
+  it("does not show the immediate-action icon for stale planet snapshots", async () => {
+    vi.mocked(readCharacterSessions).mockReturnValue([session]);
+    render(
+      <AppServicesProvider services={createTestServices(
+        characterDetailsWithImmediateAction("2027-01-01T00:00:00.000Z"),
+        { now: () => new Date("2027-01-09T12:00:00.000Z") },
+      )}>
+        <MemoryRouter initialEntries={["/industry/pi/101"]}>
+          <ApplicationRoutes />
+        </MemoryRouter>
+      </AppServicesProvider>,
+    );
+
+    await screen.findByRole("heading", { name: /Planets/ });
+    expect(screen.queryByRole("img", { name: "Immediate action required" })).not.toBeInTheDocument();
   });
 });

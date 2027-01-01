@@ -1,5 +1,6 @@
 import { formatIsk } from "../../domain/wallet";
 import type {
+  CharacterDetailPanel,
   CharacterDetailEntry,
   CharacterDetailPanelContent,
   CharacterDetailRecord,
@@ -8,6 +9,7 @@ import type {
   CharacterDetailsRepo,
   Clock,
 } from "../ports/repositories";
+import { createLocalPageCache } from "../cache/localPageCache";
 import { fetchEsiJson, fetchEsiPages, fetchEsiPostJson } from "./esiClient";
 import { getLatestSdeRelease, getPiSchematic } from "../sde/planetarySchematics";
 import type {
@@ -1181,7 +1183,13 @@ async function loadCorporation(
 }
 
 export function createEsiCharacterDetailsRepo(clock: Clock): CharacterDetailsRepo {
-  async function getProfile(characterId: string, signal: AbortSignal): Promise<CharacterDetailsProfile> {
+  const profileCache = createLocalPageCache<CharacterDetailsProfile>(clock);
+  const panelCache = createLocalPageCache<CharacterDetailPanel>(clock);
+
+  async function loadProfile(
+    characterId: string,
+    signal: AbortSignal,
+  ): Promise<CharacterDetailsProfile> {
     const characterValue = await fetchEsiJson(
       `/characters/${pathId(characterId)}`,
       null,
@@ -1245,7 +1253,22 @@ export function createEsiCharacterDetailsRepo(clock: Clock): CharacterDetailsRep
     }
   }
 
-  async function loadPanel(
+  async function getProfile(
+    characterId: string,
+    signal: AbortSignal,
+    forceRefresh = false,
+  ): Promise<CharacterDetailsProfile> {
+    if (signal.aborted) throw new DOMException("The request was aborted.", "AbortError");
+    if (!forceRefresh) {
+      const cached = profileCache.get(characterId);
+      if (cached) return cached;
+    }
+    const profile = await loadProfile(characterId, signal);
+    if (profile.warnings.length === 0) profileCache.set(characterId, profile);
+    return profile;
+  }
+
+  async function loadPanelUncached(
     section: CharacterDetailSection,
     characterId: string,
     corporationId: string | null,
@@ -1286,6 +1309,31 @@ export function createEsiCharacterDetailsRepo(clock: Clock): CharacterDetailsRep
       }
     }
     return { ...panel, source: "esi" as const, observedAt: clock.now().toISOString() };
+  }
+
+  async function loadPanel(
+    section: CharacterDetailSection,
+    characterId: string,
+    corporationId: string | null,
+    accessToken: string,
+    signal: AbortSignal,
+    forceRefresh = false,
+  ): Promise<CharacterDetailPanel> {
+    if (signal.aborted) throw new DOMException("The request was aborted.", "AbortError");
+    const cacheKey = JSON.stringify([section, characterId, corporationId]);
+    if (!forceRefresh) {
+      const cached = panelCache.get(cacheKey);
+      if (cached) return cached;
+    }
+    const panel = await loadPanelUncached(
+      section,
+      characterId,
+      corporationId,
+      accessToken,
+      signal,
+    );
+    if (panel.warnings.length === 0) panelCache.set(cacheKey, panel);
+    return panel;
   }
 
   return { getProfile, loadPanel };
