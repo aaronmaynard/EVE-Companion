@@ -19,6 +19,7 @@ import type {
   WalletId,
 } from "../../domain/models";
 import type { PiColony, PiPriceSnapshot } from "../../domain/pi";
+import type { PiPinReading } from "../../domain/piReadings";
 import type { PiStaticData } from "../../domain/piSimulator";
 
 export interface AccountRepo {
@@ -110,6 +111,7 @@ export interface CharacterDetailRecord {
   readonly ownerType?: "character" | "corporation";
   readonly divisionId?: number;
   readonly amountHundredths?: bigint;
+  readonly piPin?: PiPinReading;
 }
 
 export interface CharacterDetailPanelContent {

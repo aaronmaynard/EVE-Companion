@@ -119,6 +119,8 @@ test("refreshes access across tabs without persisting access tokens", async ({
         "/latest/universe/planets/40009077",
         "/latest/characters/123456/planets/40009077",
         "/latest/universe/names",
+        "/latest/universe/types/34/",
+        "/latest/universe/types/3061/",
       ].includes(url.pathname),
     async (route) => {
       const { pathname } = new URL(route.request().url());
@@ -170,6 +172,14 @@ test("refreshes access across tabs without persisting access tokens", async ({
         await route.fulfill({ contentType: "application/json", body: JSON.stringify(names) });
         return;
       }
+      if (pathname === "/latest/universe/types/34/") {
+        await route.fulfill({ contentType: "application/json", body: JSON.stringify({ volume: 0.01 }) });
+        return;
+      }
+      if (pathname === "/latest/universe/types/3061/") {
+        await route.fulfill({ contentType: "application/json", body: JSON.stringify({ capacity: 500 }) });
+        return;
+      }
       await route.fulfill({
         contentType: "application/json",
         body: JSON.stringify(responses[pathname]),
@@ -202,7 +212,9 @@ test("refreshes access across tabs without persisting access tokens", async ({
   await page.goto("./industry/pi/123456/40009077");
   await expect(page.getByRole("heading", { name: "Jita I" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ice Extractor Control Unit" })).toBeVisible();
-  await expect(page.getByText("Tritanium × 500")).toBeVisible();
+  const storedTritanium = page.getByRole("listitem").filter({ hasText: "500 units" });
+  await expect(storedTritanium.getByText("Tritanium")).toBeVisible();
+  await expect(storedTritanium).toBeVisible();
   await expect(page.getByText("#1 (0.2, 0.3)")).toBeVisible();
   await expect(page.getByRole("img", { name: "Planet (Barren) planet portrait" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Synthetic Capsuleer character portrait" })).toBeVisible();

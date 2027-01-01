@@ -116,9 +116,26 @@ describe("ESI character details repository", () => {
       { category: "inventory_type", id: 2254, name: "Temperate Command Center" },
       { category: "inventory_type", id: 3061, name: "Ice Extractor Control Unit" },
       { category: "inventory_type", id: 34, name: "Tritanium" },
+      { category: "inventory_type", id: 36, name: "Pyerite" },
+      { category: "inventory_type", id: 9832, name: "Coolant" },
     ];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const { pathname } = new URL(String(input));
+      const { pathname, hostname } = new URL(String(input));
+      if (hostname === "sde.evetech.net" && pathname === "/tranquility/latest/") {
+        return jsonResponse({ release: "20261217T111834Z" });
+      }
+      if (hostname === "sde.evetech.net" &&
+          pathname === "/tranquility/20261217T111834Z/planetSchematics/5.json") {
+        return jsonResponse({
+          schematicID: 5,
+          name: { en: "Coolant" },
+          cycleTime: 3_600,
+          types: [
+            { typeID: 36, isInput: true, quantity: 10 },
+            { typeID: 9832, isInput: false, quantity: 5 },
+          ],
+        });
+      }
       if (pathname === "/latest/characters/101/planets") {
         return jsonResponse([{
           planet_id: 40009077,
@@ -172,6 +189,9 @@ describe("ESI character details repository", () => {
         const ids = JSON.parse(String(init?.body)) as number[];
         return jsonResponse(resolvedNames.filter(({ id }) => ids.includes(id)));
       }
+      if (pathname === "/latest/universe/types/34/") return jsonResponse({ volume: 0.01 });
+      if (pathname === "/latest/universe/types/3061/") return jsonResponse({ capacity: 500 });
+      if (pathname === "/latest/universe/types/2254/") return jsonResponse({ capacity: 0 });
       return jsonResponse({ error: "unexpected request" }, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -205,6 +225,15 @@ describe("ESI character details repository", () => {
       { label: "Cycle time (seconds)", value: "3600" },
       { label: "Extractor heads", value: "#1 (0.2, 0.3); #2 (0.4, 0.5)" },
     ]));
+    expect(pin?.piPin).toMatchObject({
+      contents: [{ typeId: 34, name: "Tritanium", quantity: 50, volumeM3: 0.01 }],
+      capacityM3: 500,
+      extractorProgram: {
+        product: { typeId: 34, name: "Tritanium" },
+        quantityPerCycle: 10,
+        cycleTimeSeconds: 3600,
+      },
+    });
     expect(commandCenter).toMatchObject({
       title: "Temperate Command Center",
       typeId: 2254,
@@ -213,11 +242,22 @@ describe("ESI character details repository", () => {
       { label: "Contents", value: "Not reported" },
       { label: "Production schematic ID", value: "5" },
     ]));
+    expect(commandCenter?.piPin?.schematic).toMatchObject({
+      schematicId: 5,
+      name: "Coolant",
+      inputs: [{ typeId: 36, name: "Pyerite", quantity: 10 }],
+      outputs: [{ typeId: 9832, name: "Coolant", quantity: 5 }],
+    });
     expect(route?.entries).toEqual(expect.arrayContaining([
       { label: "Resource", value: "Tritanium" },
       { label: "Waypoints", value: "555 → 556" },
     ]));
     expect(panel.warnings).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(expect.arrayContaining([
+      expect.stringContaining("/universe/types/34/"),
+      expect.stringContaining("/universe/types/3061/"),
+      expect.stringContaining("/planetSchematics/5.json"),
+    ]));
   });
 
   it("resolves job blueprint, installer, and facility names from ESI", async () => {

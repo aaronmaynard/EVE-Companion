@@ -19,7 +19,36 @@ The endpoint requires `esi-planets.manage_planets.v1`, which is part of the
 app's approved SSO scope set. This app uses that scope only for documented GET
 requests; it does not call ESI write endpoints or change game state. Fields are
 shown only when returned by ESI. The UI does not calculate extractor output,
-invent storage totals, or reconstruct a colony map.
+predict future output, or reconstruct a colony map.
+
+## Read-only structure indicators
+
+The PI screen uses official static and type metadata to make the returned
+snapshot easier to read:
+
+- `GET /universe/types/{type_id}/` provides each stored item's `volume` and a
+  launchpad or storage facility's `capacity`. The displayed fill bar sums only
+  ESI-reported `contents`; it is an observed volume/capacity comparison, not a
+  future inventory estimate.
+- Extractor progress is derived from the layout's `install_time` and
+  `expiry_time`, compared with the injected application clock. It represents
+  the whole program duration, not an extractor cycle, and is labeled as a
+  time-based estimate.
+- Factory inputs and configured outputs are resolved from
+  `planetSchematics/{schematic_id}.json` in the official SDE. A configured
+  output does not establish that a facility is currently running.
+- A "likely waiting for resources" indicator compares a configured
+  schematic's inputs with the facility's ESI-reported contents only when the
+  planet `last_update` is within seven days. This is a UI heuristic over a
+  snapshot, not an ESI facility status; other stall reasons cannot be
+  diagnosed from this response.
+
+ESI's colony-layout schema has `contents`, `install_time`, `expiry_time`,
+`last_cycle_start`, `extractor_details`, and `factory_details`, but no PI
+facility running-state or fault-reason field. When required ESI or SDE data is
+missing, the corresponding bar or status is shown as unavailable rather than
+estimated from unrelated fields. The EVE Image Server's type icons are used
+for stored, input, and output materials.
 
 For readable labels, `POST /universe/names` resolves the numeric type and solar
 system IDs returned by ESI. This request only looks up names; its JSON body is
@@ -46,5 +75,7 @@ operation, or production state.
 Sources:
 
 - [ESI OpenAPI](https://esi.evetech.net/meta/openapi.json)
+- [Official SDE documentation](https://developers.eveonline.com/docs/services/static-data/)
+- [Official SDE release API](https://sde.evetech.net/tranquility/latest/)
 - [ESI endpoint documentation](https://developers.eveonline.com/docs/services/esi/endpoints/)
 - [EVE Image Server documentation](https://developers.eveonline.com/docs/services/image-server/)
