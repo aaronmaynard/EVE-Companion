@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAppServices } from "../../app/services";
 import type {
   CharacterDetailPanel,
@@ -24,19 +24,28 @@ export interface LiveCharacterPanelsState {
   readonly error: string | null;
 }
 
+export interface LiveCharacterPanelsResult extends LiveCharacterPanelsState {
+  readonly refresh: () => void;
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "The live ESI data could not be loaded.";
 }
 
 export function useLiveCharacterPanels(
   section: CharacterDetailSection,
-): LiveCharacterPanelsState {
+): LiveCharacterPanelsResult {
   const { characterDetails } = useAppServices();
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [state, setState] = useState<LiveCharacterPanelsState>({
     status: "loading",
     entries: [],
     error: null,
   });
+  const refresh = useCallback(() => {
+    setState({ status: "loading", entries: [], error: null });
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -85,7 +94,7 @@ export function useLiveCharacterPanels(
 
     void load();
     return () => controller.abort();
-  }, [characterDetails, section]);
+  }, [characterDetails, refreshVersion, section]);
 
-  return state;
+  return { ...state, refresh };
 }

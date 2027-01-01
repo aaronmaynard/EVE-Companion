@@ -80,6 +80,16 @@ describe("wallet screens", () => {
               entries: [{ label: "Balance", value: "123.45 ISK" }],
             },
             {
+              title: "Corporation wallet 1",
+              kind: "wallet",
+              ownerType: "corporation",
+              groupId: "501",
+              divisionId: 1,
+              recordId: "501:1",
+              amountHundredths: 500n,
+              entries: [{ label: "Balance", value: "5.00 ISK" }],
+            },
+            {
               title: "Journal entry 17",
               kind: "journal",
               ownerType: "character",
@@ -108,6 +118,10 @@ describe("wallet screens", () => {
 
     expect((await screen.findAllByText("123.45 ISK")).length).toBeGreaterThan(0);
     expect(screen.getByText("Test Character")).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test Character character portrait" }))
+      .toHaveAttribute("src", "https://images.evetech.net/characters/101/portrait?size=64");
+    expect(screen.getByRole("img", { name: "Test Corp corporation logo" }))
+      .toHaveAttribute("src", "https://images.evetech.net/corporations/501/logo?size=64");
     expect(screen.getByText("Total reported")).toBeVisible();
     expect(screen.getByText("Test sale")).toBeVisible();
 

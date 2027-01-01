@@ -8,7 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AlertPreferences, AppAlert } from "../domain/models";
+import type {
+  AlertCandidate,
+  AlertPreferences,
+  AppAlert,
+  DataSource,
+} from "../domain/models";
 import { useAppServices } from "./services";
 
 interface AlertCenterValue {
@@ -17,6 +22,11 @@ interface AlertCenterValue {
   readonly isLoading: boolean;
   readonly error: string | null;
   refresh(): Promise<void>;
+  replaceAlertsForSource(
+    source: DataSource,
+    candidates: readonly AlertCandidate[],
+    createdAt: string,
+  ): Promise<void>;
   savePreferences(
     update: (current: AlertPreferences) => AlertPreferences,
   ): Promise<void>;
@@ -39,7 +49,6 @@ export function AlertCenterProvider({ children }: { readonly children: ReactNode
 
   const refresh = useCallback(async () => {
     try {
-      await alertRepo.clearAlerts();
       const [nextAlerts, nextPreferences] = await Promise.all([
         alertRepo.listAlerts(),
         alertRepo.getPreferences(),
@@ -53,6 +62,23 @@ export function AlertCenterProvider({ children }: { readonly children: ReactNode
       setIsLoading(false);
     }
   }, [alertRepo]);
+
+  const replaceAlertsForSource = useCallback(
+    (source: DataSource, candidates: readonly AlertCandidate[], createdAt: string) => {
+      const operation = writeQueue.current.then(async () => {
+        try {
+          await alertRepo.replaceAlertsForSource(source, candidates, createdAt);
+          setAlerts(await alertRepo.listAlerts());
+          setError(null);
+        } catch (reason) {
+          setError(errorMessage(reason));
+        }
+      });
+      writeQueue.current = operation;
+      return operation;
+    },
+    [alertRepo],
+  );
 
   useEffect(() => {
     void refresh();
@@ -93,8 +119,17 @@ export function AlertCenterProvider({ children }: { readonly children: ReactNode
   }, [alertRepo]);
 
   const value = useMemo(
-    () => ({ alerts, preferences, isLoading, error, refresh, savePreferences, reset }),
-    [alerts, preferences, isLoading, error, refresh, savePreferences, reset],
+    () => ({
+      alerts,
+      preferences,
+      isLoading,
+      error,
+      refresh,
+      replaceAlertsForSource,
+      savePreferences,
+      reset,
+    }),
+    [alerts, preferences, isLoading, error, refresh, replaceAlertsForSource, savePreferences, reset],
   );
 
   return <AlertCenterContext.Provider value={value}>{children}</AlertCenterContext.Provider>;

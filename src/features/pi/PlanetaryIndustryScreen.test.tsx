@@ -123,6 +123,16 @@ const characterDetails: CharacterDetailsRepo = {
           },
         },
         {
+          title: "Colony link",
+          kind: "link",
+          groupId: "40009077",
+          entries: [
+            { label: "Source pin", value: "555" },
+            { label: "Destination pin", value: "555" },
+            { label: "Link level", value: "1" },
+          ],
+        },
+        {
           title: "Colony route",
           kind: "route",
           groupId: "40009077",
@@ -195,7 +205,7 @@ describe("planetary industry screen", () => {
     expect(screen.getByText(/Jita \(30000142\)/)).toBeVisible();
     expect(screen.getByRole("heading", { name: "Barren Command Center" })).toBeVisible();
     expect(screen.getByText("Tritanium × 50")).toBeVisible();
-    expect(screen.getAllByText("Barren Command Center (#555)")).toHaveLength(2);
+    expect(screen.getAllByText("Barren Command Center (#555)")).toHaveLength(4);
     expect(screen.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual([
       "Barren Command Center",
       "Launchpad",
@@ -203,8 +213,18 @@ describe("planetary industry screen", () => {
       "Extractor Control Unit",
       "Basic Industry Facility",
       "Advanced Industry Facility",
+      "Colony link",
       "Colony route",
     ]);
+    const linksDetails = screen.getByText("Links").closest("details");
+    const routesDetails = screen.getByText("Routes").closest("details");
+    expect(linksDetails).not.toHaveAttribute("open");
+    expect(routesDetails).not.toHaveAttribute("open");
+
+    await user.click(screen.getByText("Links"));
+    expect(screen.getByRole("heading", { name: "Colony link" })).toBeVisible();
+    await user.click(screen.getByText("Routes"));
+    expect(screen.getByRole("heading", { name: "Colony route" })).toBeVisible();
   });
 
   it("shows observed storage fill, whole-program progress, and configured factory products", async () => {

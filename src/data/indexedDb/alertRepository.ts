@@ -21,6 +21,10 @@ export class CompanionDatabase extends Dexie {
       preferences: "id",
       alerts: "id,type,createdAt",
     });
+    this.version(2).stores({
+      preferences: "id",
+      alerts: "id,type,createdAt,source",
+    });
   }
 }
 
@@ -50,6 +54,14 @@ export function createIndexedDbAlertRepository(
           .filter((alert): alert is AppAlert => alert !== undefined);
         const merged = mergeAlertCandidates(existing, candidates, createdAt);
         await database.alerts.bulkPut(merged);
+      });
+    },
+    async replaceAlertsForSource(source, candidates, createdAt) {
+      await database.transaction("rw", database.alerts, async () => {
+        const previous = await database.alerts.where("source").equals(source).toArray();
+        const merged = mergeAlertCandidates(previous, candidates, createdAt);
+        await database.alerts.bulkDelete(previous.map(({ id }) => id));
+        if (merged.length > 0) await database.alerts.bulkPut(merged);
       });
     },
     async clearAlerts() {

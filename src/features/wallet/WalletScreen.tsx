@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { CharacterDetailRecord } from "../../data/ports/repositories";
 import { formatIsk } from "../../domain/wallet";
 import { useLiveCharacterPanels, type LiveCharacterPanelEntry } from "../characters/useLiveCharacterPanels";
+import { EveImage } from "../../ui/EveImage";
 import styles from "./WalletScreen.module.css";
 
 type WalletTab = "overview" | "wallets" | "transactions";
@@ -109,11 +110,24 @@ function WalletTile({
   const label = record.ownerType === "corporation"
     ? `Division ${division ?? ""}`
     : "Character wallet";
+  const imageOwnerId = record.groupId;
+  const imageSource = imageOwnerId
+    ? record.ownerType === "corporation"
+      ? `https://images.evetech.net/corporations/${encodeURIComponent(imageOwnerId)}/logo?size=64`
+      : `https://images.evetech.net/characters/${encodeURIComponent(imageOwnerId)}/portrait?size=64`
+    : undefined;
+  const imageAlt = record.ownerType === "corporation"
+    ? `${item.ownerName} corporation logo`
+    : `${item.ownerName} character portrait`;
   return (
     <button className={styles.walletTile} onClick={onSelect} type="button">
-      <span className={styles.walletIcon} aria-hidden="true">
-        {record.ownerType === "corporation" ? division ?? "C" : item.ownerName.slice(0, 1)}
-      </span>
+      <EveImage
+        alt={imageAlt}
+        className={styles.walletIcon}
+        fallback={item.ownerName.slice(0, 1)}
+        fallbackClassName={styles.walletIconFallback}
+        src={imageSource}
+      />
       <span className={styles.walletIdentity}>
         <strong>{label}</strong>
         <small>{item.ownerName}</small>

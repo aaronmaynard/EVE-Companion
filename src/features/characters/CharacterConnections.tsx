@@ -12,6 +12,7 @@ import {
   type EveCharacterSession,
 } from "./eveSso";
 import { requestedScopes } from "./ssoScopes";
+import { EveImage } from "../../ui/EveImage";
 import styles from "./CharacterConnections.module.css";
 
 type SkillsState =
@@ -200,7 +201,14 @@ export function CharacterConnections() {
             const result = skills[session.characterId];
             return (
               <li className={styles.character} key={session.characterId}>
-                <div>
+                <EveImage
+                  alt={`${session.characterName} character portrait`}
+                  className={styles.characterPortrait}
+                  fallback={session.characterName.slice(0, 1)}
+                  fallbackClassName={styles.characterPortraitFallback}
+                  src={`https://images.evetech.net/characters/${encodeURIComponent(session.characterId)}/portrait?size=64`}
+                />
+                <div className={styles.characterIdentity}>
                   <h3 className={styles.characterName}>{session.characterName}</h3>
                   <p className={styles.characterId}>Character ID {session.characterId}</p>
                   {result?.status === "loaded" ? (

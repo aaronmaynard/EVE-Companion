@@ -173,7 +173,9 @@ export type AlertType =
   | "extractor-expiry"
   | "launchpad-ready"
   | "production-interrupted"
-  | "job-complete";
+  | "job-complete"
+  | "storage-full"
+  | "factory-input-shortage";
 export type AlertSeverity = "info" | "warning" | "critical";
 
 export interface AlertPreferences {

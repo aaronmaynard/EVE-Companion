@@ -40,6 +40,14 @@ function ownerName({ record, entry }: LiveRecord): string {
     : entry.profile?.characterName ?? entry.session.characterName;
 }
 
+function installerName({ record, entry }: LiveRecord): string {
+  const resolvedName = field(record, "Installer");
+  if (resolvedName !== "Installer name unavailable") return resolvedName;
+  return record.installerId === entry.session.characterId
+    ? entry.profile?.characterName ?? entry.session.characterName
+    : resolvedName;
+}
+
 function collectRecords(
   entries: readonly LiveCharacterPanelEntry[],
   kind: CharacterDetailRecord["kind"],
@@ -137,7 +145,7 @@ function JobCard({ item, now }: { readonly item: LiveRecord; readonly now: Date 
         <div><dt>Status</dt><dd>{field(record, "Status")}</dd></div>
         <div><dt>Runs</dt><dd>{field(record, "Runs")}</dd></div>
         <div><dt>Facility</dt><dd>{field(record, "Facility")}</dd></div>
-        <div><dt>Installer</dt><dd>{field(record, "Installer")}</dd></div>
+        <div><dt>Installer</dt><dd>{installerName(item)}</dd></div>
         <div><dt>Start</dt><dd>{field(record, "Start")}</dd></div>
         <div><dt>End</dt><dd>{field(record, "End")}</dd></div>
       </dl>

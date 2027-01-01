@@ -14,6 +14,8 @@ const alertTypes: readonly AlertType[] = [
   "launchpad-ready",
   "production-interrupted",
   "job-complete",
+  "storage-full",
+  "factory-input-shortage",
 ];
 const launchpadReadyThreshold = 0.8;
 const maximumWarningLeadHours = 168;
@@ -33,6 +35,8 @@ export function createDefaultAlertPreferences(): AlertPreferences {
       "launchpad-ready": true,
       "production-interrupted": true,
       "job-complete": true,
+      "storage-full": true,
+      "factory-input-shortage": true,
     },
     warningLeadHours: 24,
   };
@@ -46,12 +50,16 @@ export function validateAlertPreferences(preferences: AlertPreferences): AlertPr
   ) {
     throw new RangeError(`Alert warning lead time must be between 0 and ${maximumWarningLeadHours} hours.`);
   }
+  const enabledByType = {
+    ...createDefaultAlertPreferences().enabledByType,
+    ...preferences.enabledByType,
+  };
   for (const type of alertTypes) {
-    if (typeof preferences.enabledByType[type] !== "boolean") {
+    if (typeof enabledByType[type] !== "boolean") {
       throw new TypeError(`Alert preference for ${type} must be a boolean.`);
     }
   }
-  return preferences;
+  return { ...preferences, enabledByType };
 }
 
 function alertHref(characterId: string, planetId: string): string {

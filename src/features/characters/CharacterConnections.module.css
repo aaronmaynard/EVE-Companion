@@ -85,6 +85,29 @@
   padding: 0.9rem;
 }
 
+.characterPortrait {
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: 0 0 3.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: #10191b;
+  object-fit: cover;
+}
+
+.characterPortraitFallback {
+  display: grid;
+  place-items: center;
+  color: var(--color-accent);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.characterIdentity {
+  min-width: 0;
+  flex: 1;
+}
+
 .characterName {
   margin: 0 0 0.25rem;
   color: var(--color-text);
