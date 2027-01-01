@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { CharacterDetailRecord } from "../../data/ports/repositories";
 import { useLiveCharacterPanels, type LiveCharacterPanelEntry } from "../characters/useLiveCharacterPanels";
+import { orderColonyStructures } from "./orderColonyStructures";
 import styles from "./PlanetaryIndustryScreen.module.css";
 
 function field(record: CharacterDetailRecord, label: string): string {
@@ -394,7 +395,9 @@ export function PlanetaryIndustryScreen() {
           {selectedPlanet && (
             <>
               <PinSection
-                records={selectedPlanetRecords.filter((record) => record.kind === "pin")}
+                records={orderColonyStructures(
+                  selectedPlanetRecords.filter((record) => record.kind === "pin"),
+                )}
                 unavailable={layoutUnavailable}
               />
               <SectionRecords

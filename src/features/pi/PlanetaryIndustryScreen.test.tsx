@@ -70,6 +70,11 @@ const characterDetails: CharacterDetailsRepo = {
             { label: "Longitude", value: "0.2" },
           ],
         },
+        { title: "Advanced Industry Facility", kind: "pin", groupId: "40009077", entries: [] },
+        { title: "Extractor Control Unit", kind: "pin", groupId: "40009077", entries: [] },
+        { title: "Storage Facility", kind: "pin", groupId: "40009077", entries: [] },
+        { title: "Launchpad", kind: "pin", groupId: "40009077", entries: [] },
+        { title: "Basic Industry Facility", kind: "pin", groupId: "40009077", entries: [] },
         {
           title: "Colony route",
           kind: "route",
@@ -142,5 +147,14 @@ describe("planetary industry screen", () => {
     expect(screen.getByRole("heading", { name: "Barren Command Center" })).toBeVisible();
     expect(screen.getByText("Tritanium × 50")).toBeVisible();
     expect(screen.getAllByText("Barren Command Center (#555)")).toHaveLength(2);
+    expect(screen.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual([
+      "Barren Command Center",
+      "Launchpad",
+      "Storage Facility",
+      "Extractor Control Unit",
+      "Basic Industry Facility",
+      "Advanced Industry Facility",
+      "Colony route",
+    ]);
   });
 });

@@ -22,7 +22,7 @@ Bottom bar (side rail on wide screens): Wallet, Industry, Characters, Notificati
 | /wallet | ESI-returned character and corporation wallet balances and journal entries; explicit partial-access and empty states |
 | /wallet/:id | Wallet detail route; data remains limited to records returned by ESI |
 | /industry | Links to active industry jobs, courier contracts, mining, and planetary data |
-| /industry/jobs/:activity | ESI-returned active jobs and their reported activity, status, runs, facility, blueprint, installer, and dates; no synthetic countdown or progress |
+| /industry/jobs/:activity | ESI-returned active jobs and their reported activity, status, runs, facility, blueprint, installer, and dates; optional time-derived progress is explicitly labeled as an estimate, not ESI telemetry |
 | /industry/courier | ESI-returned courier contracts and reported status, route identifiers, volume, reward, collateral, and dates |
 | /industry/mining | ESI-returned mining ledger, moon extraction, and observer records; no market valuation |
 | /industry/pi | ESI-returned planets, pins, links, routes, and pin contents; no inferred map, inventory totals, or forecasts |
@@ -41,7 +41,7 @@ Domain imports nothing from React or network. Screens never call adapters. Time 
 
 ## Data rules
 - Every live record identifies ESI as its source and includes the observation time or endpoint warning.
-- Render ISK, quantities, statuses, and timestamps only when returned by ESI; do not generate wallet trends, income totals, mining valuations, or production estimates from incomplete snapshots.
+- Render ISK, quantities, statuses, and timestamps only when returned by ESI; do not generate wallet trends, income totals, mining valuations, or production estimates from incomplete snapshots. Industry-job progress may be estimated from ESI-reported start/end times and the current time only when clearly labeled as estimated; it is not an ESI-reported progress value.
 - Show ESI-provided planet, pin, link, route, wallet, journal, job, contract, mining, and corporation records without inventing fields.
 - Keep personal and corporation results distinct. Corporation access errors must not hide successfully loaded personal results.
 - Test fixtures may exercise historical domain models, but they must not be instantiated by the production entry point.
@@ -56,10 +56,10 @@ The former simulator is not part of the application runtime. ESI colony layout r
 - Journal, mining ledger and contracts reach back about 30 days: persist history.
 - Corporation wallets and jobs need in-game roles.
 - Recipes, volumes, capacities come from the Static Data Export.
-- Sign-in: EVE SSO, OAuth PKCE, minimum scopes, strict CSP. Never commit tokens.
+- Sign-in: EVE SSO, OAuth PKCE, minimum scopes, strict CSP. Keep access tokens session-scoped. Retain EVE SSO refresh tokens in persistent browser storage for automatic renewal; refresh tokens are sensitive credentials accessible to same-origin application code, must never be committed or logged, and must be removed when the user disconnects a character. Never retain client secrets.
 - The approved live-character detail sections request: `esi-location.read_location.v1`, `esi-location.read_ship_type.v1`, `esi-skills.read_skills.v1`, `esi-skills.read_skillqueue.v1`, `esi-wallet.read_character_wallet.v1`, `esi-clones.read_clones.v1`, `esi-universe.read_structures.v1`, `esi-planets.manage_planets.v1`, `esi-corporations.read_structures.v1`, `esi-industry.read_character_jobs.v1`, `esi-location.read_online.v1`, `esi-contracts.read_character_contracts.v1`, `esi-clones.read_implants.v1`, `esi-wallet.read_corporation_wallets.v1`, `esi-contracts.read_corporation_contracts.v1`, `esi-industry.read_corporation_jobs.v1`, `esi-industry.read_character_mining.v1`, `esi-industry.read_corporation_mining.v1`, `esi-planets.read_customs_offices.v1`, and `esi-corporations.read_divisions.v1`. The obsolete singular `esi-wallet.read_corporation_wallet.v1` is not requested.
 - `esi-planets.manage_planets.v1` is used only for documented GET endpoints. The app does not call ESI write endpoints or change game state.
-- Access tokens are session-scoped and refresh tokens are not retained. Each section is fetched only when selected; corporation failures are shown separately from personal data because roles and access vary. Paginated ESI lists are read page by page.
+- Access tokens are session-scoped; refresh tokens are retained in persistent browser storage and used only to renew EVE SSO access tokens. Refresh-token storage is cleared on disconnect. Each section is fetched only when selected; corporation failures are shown separately from personal data because roles and access vary. Paginated ESI lists are read page by page.
 - Skill screens use `esi-skills.read_skillqueue.v1`, `esi-skills.read_skills.v1`, and `esi-clones.read_implants.v1`; finished queue entries are filtered by finish date.
 
 ## Licence
@@ -71,11 +71,11 @@ CCP Developer License Agreement: non-commercial, required proprietary notices, n
 | M0 Spikes | Browser SSO and cross-origin ESI proven from GitHub Pages; SDE import yields all P0-P4 items and schematics; plan for real colony fixtures |
 | M1 Foundation | Installs, opens offline, nav works at 360px and desktop, core components, CI (types, lint, tests, build) |
 | M2 Data | Historical deterministic demo adapter; demo fixtures are test-only and not wired into the runtime |
-| M2b Live SSO | PKCE links one or more characters, validates token claims, fetches read-only live skills; tokens remain in the browser tab session |
+| M2b Live SSO | PKCE links one or more characters, validates token claims, fetches read-only live skills; access tokens remain session-scoped and refresh tokens support renewal across browser restarts |
 | M3 Wallet | Live character and corporation balances and journals come from ESI; missing permissions remain visible |
 | M4 Simulator | Retired from runtime; no inferred production or market estimates are shown |
 | M5 PI screens | ESI-returned planet, pin, link, route, and contents fields only |
-| M5b Industry lists | Live jobs, contracts, mining, and corporation records come from ESI |
+| M5b Industry lists | Live jobs, contracts, mining, and corporation records come from ESI; names resolve from authoritative ESI data, and any date-derived job progress is clearly marked as estimated |
 | M6 Alerts and settings | No live alert source is currently supported; legacy demo alerts are removed |
 | M7 Live character details | Per-character section preferences persist; selected-character and corporation data stay isolated; endpoint and role failures remain visible; only documented GET routes are used |
 

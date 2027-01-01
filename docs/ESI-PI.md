@@ -33,7 +33,15 @@ the detail hero). Character portraits use its documented
 `characters/{character_id}/portrait` variation. The Image Server documentation
 lists `types` and `characters` as supported categories, not `planets`; planet
 icons therefore use the ESI-returned planet type ID rather than an invented
-planet-image route.
+planet-image route. The page Content Security Policy explicitly allows
+`https://images.evetech.net` for images; without that source, browsers block
+the portraits even when the image URLs are valid.
+
+Colony pins are displayed in a stable presentation order based only on each
+pin's ESI-resolved type name: command center, launchpad, storage facility,
+extractor, then industry facilities (basic before advanced, followed by other
+industry-facility names). This ordering does not infer the colony's layout,
+operation, or production state.
 
 Sources:
 
