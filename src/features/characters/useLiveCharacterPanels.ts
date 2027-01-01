@@ -36,7 +36,7 @@ export function useLiveCharacterPanels(
   section: CharacterDetailSection,
 ): LiveCharacterPanelsResult {
   const { characterDetails } = useAppServices();
-  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [refreshState, setRefreshState] = useState({ version: 0, forceRefresh: false });
   const [state, setState] = useState<LiveCharacterPanelsState>({
     status: "loading",
     entries: [],
@@ -44,7 +44,7 @@ export function useLiveCharacterPanels(
   });
   const refresh = useCallback(() => {
     setState({ status: "loading", entries: [], error: null });
-    setRefreshVersion((version) => version + 1);
+    setRefreshState(({ version }) => ({ version: version + 1, forceRefresh: true }));
   }, []);
 
   useEffect(() => {
@@ -69,6 +69,7 @@ export function useLiveCharacterPanels(
             const profile = await characterDetails.getProfile(
               verifiedSession.characterId,
               controller.signal,
+              refreshState.forceRefresh,
             );
             const panel = await characterDetails.loadPanel(
               section,
@@ -76,6 +77,7 @@ export function useLiveCharacterPanels(
               profile.corporationId,
               verifiedSession.accessToken,
               controller.signal,
+              refreshState.forceRefresh,
             );
             return { session: verifiedSession, profile, panel, error: null };
           } catch (error) {
@@ -94,7 +96,7 @@ export function useLiveCharacterPanels(
 
     void load();
     return () => controller.abort();
-  }, [characterDetails, refreshVersion, section]);
+  }, [characterDetails, refreshState.forceRefresh, refreshState.version, section]);
 
   return { ...state, refresh };
 }

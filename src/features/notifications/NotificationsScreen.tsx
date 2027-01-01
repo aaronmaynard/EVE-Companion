@@ -2,13 +2,11 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useAlertCenter } from "../../app/AlertCenter";
 import { useAppServices } from "../../app/services";
-import type { CharacterDetailRecord } from "../../data/ports/repositories";
 import {
   generatePiSnapshotAlerts,
-  type PiNotificationCharacter,
-  type PiNotificationPin,
 } from "../../domain/piNotifications";
 import type { AlertType } from "../../domain/models";
+import { toPiNotificationCharacters } from "../pi/notificationSnapshots";
 import { useLiveCharacterPanels } from "../characters/useLiveCharacterPanels";
 import styles from "./NotificationsScreen.module.css";
 
@@ -20,48 +18,6 @@ const typeLabels: Record<AlertType, string> = {
   "storage-full": "PI storage full",
   "factory-input-shortage": "Likely factory input shortage",
 };
-
-function field(record: CharacterDetailRecord, label: string): string {
-  return record.entries.find((entry) => entry.label === label)?.value ?? "Not reported";
-}
-
-function piSnapshotCharacters(
-  entries: ReturnType<typeof useLiveCharacterPanels>["entries"],
-): PiNotificationCharacter[] {
-  return entries.flatMap(({ session, profile, panel }) => {
-    if (!panel) return [];
-    const planets = panel.records.filter((record) => record.kind === "planet");
-    return [{
-      id: session.characterId,
-      name: profile?.characterName ?? session.characterName,
-      planets: planets.map((planet) => ({
-        id: planet.recordId ?? planet.groupId ?? planet.title,
-        name: planet.title,
-        lastUpdated: field(planet, "Last update"),
-        pins: panel.records
-          .filter((record) => record.kind === "pin" && record.groupId === planet.groupId)
-          .flatMap((pin) => {
-            if (!pin.piPin) return [];
-            const kind: PiNotificationPin["kind"] | null = /extractor control unit/i.test(pin.title)
-              ? "extractor"
-              : /industry facility/i.test(pin.title)
-                ? "factory"
-                : /launchpad/i.test(pin.title)
-                  ? "launchpad"
-                  : /storage facility/i.test(pin.title)
-                    ? "storage"
-                    : null;
-            return kind === null ? [] : [{
-              id: pin.recordId ?? pin.title,
-              name: pin.title,
-              kind,
-              reading: pin.piPin,
-            }];
-          }),
-      })),
-    }];
-  });
-}
 
 function formatDateTime(value: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -101,7 +57,7 @@ export function NotificationsScreen() {
     let active = true;
     const now = clock.now();
     const candidates = generatePiSnapshotAlerts(
-      piSnapshotCharacters(panels.entries),
+      toPiNotificationCharacters(panels.entries),
       preferences,
       now,
     );

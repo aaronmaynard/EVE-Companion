@@ -19,6 +19,49 @@ afterEach(() => {
 });
 
 describe("ESI character details repository", () => {
+  it("caches successful profiles and panels for ten minutes, then refetches them", async () => {
+    let currentTime = Date.parse("2026-01-01T00:00:00.000Z");
+    const clock = { now: () => new Date(currentTime) };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/latest/characters/101") {
+        return jsonResponse({ name: "Test Character", corporation_id: null });
+      }
+      if (pathname === "/latest/characters/101/location") {
+        return jsonResponse({ solar_system_id: 30000142 });
+      }
+      if (pathname === "/latest/characters/101/ship") {
+        return jsonResponse({ ship_name: "Test Ship", ship_type_id: 587 });
+      }
+      if (pathname === "/latest/characters/101/online") {
+        return jsonResponse({ online: true });
+      }
+      return jsonResponse({ error: "unexpected request" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const repo = createEsiCharacterDetailsRepo(clock);
+    const signal = new AbortController().signal;
+
+    await repo.getProfile("101", signal);
+    await repo.getProfile("101", signal);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await repo.getProfile("101", signal, true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await repo.loadPanel("status", "101", null, "session-token", signal);
+    await repo.loadPanel("status", "101", null, "session-token", signal);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+
+    await repo.loadPanel("status", "101", null, "session-token", signal, true);
+    expect(fetchMock).toHaveBeenCalledTimes(8);
+
+    currentTime += 10 * 60 * 1_000;
+    await repo.getProfile("101", signal);
+    await repo.loadPanel("status", "101", null, "session-token", signal);
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+  });
+
   it("uses the selected character's corporation for corporation wallet data", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const { pathname } = new URL(String(input));

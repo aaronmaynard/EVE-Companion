@@ -25,7 +25,7 @@ Bottom bar (side rail on wide screens): Wallet, Industry, Characters, Notificati
 | /industry/jobs/:activity | ESI-returned active jobs and their reported activity, status, runs, facility, blueprint, installer, and dates; optional time-derived progress is explicitly labeled as an estimate, not ESI telemetry |
 | /industry/courier | ESI-returned courier contracts and reported status, route identifiers, volume, reward, collateral, and dates |
 | /industry/mining | ESI-returned mining ledger, moon extraction, and observer records; no market valuation |
-| /industry/pi | ESI-returned planets, pins, links, routes, and pin contents; observed storage fill, extractor-program time remaining, configured schematic products, and qualified resource-shortage indicators |
+| /industry/pi | ESI-returned planets, pins, links, routes, and pin contents; observed storage fill, extractor-program time remaining, configured schematic products, and qualified resource-shortage indicators; immediate-action planets are marked with an accessible red alert icon |
 | /characters | EVE SSO character connections and live skill summary |
 | /characters/:id | Per-character selectable live status, skills/clones, wallet, PI planets and observed pins/links/routes, contracts, jobs, mining, and corporation structures/customs offices. Corporation data uses only the selected character's current corporation |
 | /notifications | Snapshot-based PI assistance indicators for extractor expiry, full observed storage, and likely factory input shortages; no game-state changes or claims of confirmed facility faults |
@@ -41,6 +41,7 @@ Domain imports nothing from React or network. Screens never call adapters. Time 
 
 ## Data rules
 - Every live record identifies ESI as its source and includes the observation time or endpoint warning.
+- Successful character profiles, skill summaries, and complete detail panels may be retained in an in-memory browser cache for at most 10 minutes, keyed by character and page section. Errors and partial panels are not cached; explicit refresh bypasses the page cache. Cached gameplay data and tokens are not written to persistent browser storage.
 - Render ISK, quantities, statuses, and timestamps only when returned by ESI; do not generate wallet trends, income totals, mining valuations, or production forecasts from incomplete snapshots. Industry-job progress may be estimated from ESI-reported start/end times and the current time only when clearly labeled as estimated; it is not an ESI-reported progress value.
 - Show ESI-provided planet, pin, link, route, wallet, journal, job, contract, mining, and corporation records without inventing fields.
 - Keep personal and corporation results distinct. Corporation access errors must not hide successfully loaded personal results.
@@ -54,6 +55,7 @@ The former simulator is not part of the application runtime. ESI colony layout r
 - A factory's configured inputs and outputs may be resolved from its ESI `factory_details.schematic_id` using the official SDE `planetSchematics` record. This identifies the configured recipe, not proof that the facility is operating or producing.
 - A "likely waiting for resources" indicator may compare the configured recipe inputs with ESI-reported contents only when the planet's ESI `last_update` is no more than seven days old. Label it as an estimate based on that snapshot. If the snapshot is stale, recipe/contents data is missing, or the facility has another failure, report the status as unknown. ESI does not provide PI facility fault states or stall reasons.
 - The Notifications screen may derive extractor-expiry warnings, full-storage alerts (observed contents at or above reported capacity), and likely factory-input-shortage estimates from the same PI panel snapshots, only when the planet snapshot is no more than seven days old. Each alert links to its planet and explains that it is snapshot-derived; factory input comparisons do not prove a facility fault. Refresh replaces only app-generated ESI PI alerts and removes legacy demo alerts without deleting unrelated live records. This is not an ESI notification feed, background service, or push-notification source.
+- The PI planet list and detail header may show an immediate-action alert icon only for a fresh snapshot with an expired extractor program or observed storage at or above capacity. The icon is not shown for stale snapshots or likely factory input shortages, which remain estimates rather than confirmed urgent faults.
 
 The screen must not reconstruct graph geometry, predict production, or claim an actual facility status or failure cause that ESI does not report. Formula documentation may remain for historical reference, but calculations must not be presented as live EVE telemetry.
 
