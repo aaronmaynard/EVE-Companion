@@ -663,20 +663,126 @@ async function loadContracts(
   return mergePanels([personal, corporation]);
 }
 
+interface IndustryJob {
+  readonly job: EsiRecord;
+  readonly ownerType: "character" | "corporation";
+  readonly groupId: string;
+}
+
+function jobEntityIds(job: EsiRecord): number[] {
+  return [
+    job.blueprint_type_id,
+    job.installer_id,
+    job.facility_id,
+    job.station_id,
+    job.location_id,
+  ].flatMap((value) => {
+    const id = numericId(value);
+    return id === null ? [] : [id];
+  });
+}
+
+function jobFacilityName(job: EsiRecord, names: ReadonlyMap<number, string>): string | undefined {
+  const ids = [job.facility_id, job.station_id, job.location_id]
+    .map(numericId)
+    .filter((id): id is number => id !== null);
+  return ids.map((id) => names.get(id)).find((name) => name !== undefined);
+}
+
+async function optionalEntityName(
+  path: string,
+  source: string,
+  token: string,
+  signal: AbortSignal,
+  warnings: string[],
+): Promise<string | null> {
+  try {
+    const result = requireRecord(await fetchEsiJson(path, token, signal), source);
+    return typeof result.name === "string" ? result.name : null;
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    if (error instanceof Error && error.message.includes("HTTP 404")) return null;
+    warnings.push(`${source}: ${responseError(error)}`);
+    return null;
+  }
+}
+
+async function resolveIndustryJobNames(
+  jobs: readonly IndustryJob[],
+  token: string,
+  signal: AbortSignal,
+  warnings: string[],
+): Promise<Map<number, string>> {
+  const ids = [...new Set(jobs.flatMap(({ job }) => jobEntityIds(job)))];
+  const names = new Map<number, string>();
+  for (let offset = 0; offset < ids.length; offset += 1_000) {
+    const batch = ids.slice(offset, offset + 1_000);
+    const resolved = await captureValue(
+      "Industry job name lookup",
+      signal,
+      warnings,
+      async () => requireRecords(
+        await fetchEsiPostJson("/universe/names", batch, null, signal),
+        "industry job names",
+      ),
+    );
+    for (const item of resolved ?? []) {
+      if (typeof item.id === "number" && typeof item.name === "string") {
+        names.set(item.id, item.name);
+      }
+    }
+  }
+
+  const stationIds = [...new Set(jobs
+    .map(({ job }) => numericId(job.station_id))
+    .filter((id): id is number => id !== null && !names.has(id)))];
+  for (const id of stationIds) {
+    const name = await optionalEntityName(
+      `/universe/stations/${id}`,
+      "Industry job station name",
+      token,
+      signal,
+      warnings,
+    );
+    if (name !== null) names.set(id, name);
+  }
+
+  const structureIds = [...new Set(jobs.flatMap(({ job }) =>
+    [job.facility_id, job.location_id]
+      .map(numericId)
+      .filter((id): id is number => id !== null && !names.has(id)),
+  ))];
+  for (const id of structureIds) {
+    const name = await optionalEntityName(
+      `/universe/structures/${id}`,
+      "Industry job structure name",
+      token,
+      signal,
+      warnings,
+    );
+    if (name !== null) names.set(id, name);
+  }
+  return names;
+}
+
 function jobRecord(
-  job: EsiRecord,
-  ownerType: "character" | "corporation",
-  groupId: string,
+  { job, ownerType, groupId }: IndustryJob,
+  names: ReadonlyMap<number, string>,
 ): CharacterDetailRecord {
+  const blueprintId = numericId(job.blueprint_type_id);
+  const installerId = numericId(job.installer_id);
+  const facilityName = jobFacilityName(job, names);
   return record(
     `${ownerType === "character" ? "Character" : "Corporation"} job ${display(job.job_id)}`,
     [
       ["Activity ID", job.activity_id],
       ["Status", job.status],
       ["Runs", job.runs],
-      ["Facility ID", job.facility_id],
-      ["Blueprint type ID", job.blueprint_type_id],
-      ["Installer ID", job.installer_id],
+      ["Facility", facilityName ?? "Facility name unavailable"],
+      ["Blueprint", (blueprintId === null ? undefined : names.get(blueprintId))
+        ?? "Blueprint name unavailable"],
+      ["Installer", (installerId === null ? undefined : names.get(installerId))
+        ?? "Installer name unavailable"],
       ["Start", job.start_date],
       ["End", job.end_date],
     ],
@@ -696,30 +802,52 @@ async function loadJobs(
   token: string,
   signal: AbortSignal,
 ): Promise<CharacterDetailPanelContent> {
-  const personal = await capture("Character industry jobs", signal, async () => {
-    const value = await fetchEsiJson(
-      `/characters/${pathId(characterId)}/industry/jobs`,
-      token,
+  const warnings: string[] = [];
+  const personal = await captureValue(
+    "Character industry jobs",
+    signal,
+    warnings,
+    async () => {
+      const value = await fetchEsiJson(
+        `/characters/${pathId(characterId)}/industry/jobs`,
+        token,
+        signal,
+        { include_completed: "false" },
+      );
+      return requireRecords(value, "character industry jobs");
+    },
+  );
+  const corporation = corporationId === null
+    ? []
+    : (await captureValue(
+      "Corporation industry jobs",
       signal,
-      { include_completed: "false" },
-    );
-    return requireRecords(value, "character industry jobs").map((job) =>
-      jobRecord(job, "character", characterId),
-    );
-  });
-  if (corporationId === null) return personal;
-  const corporation = await capture("Corporation industry jobs", signal, async () => {
-    const value = await fetchEsiPages(
-      `/corporations/${pathId(corporationId)}/industry/jobs`,
-      token,
-      signal,
-      { include_completed: "false" },
-    );
-    return value
-      .flatMap((page) => requireRecords(page, "corporation industry jobs"))
-      .map((job) => jobRecord(job, "corporation", corporationId));
-  });
-  return mergePanels([personal, corporation]);
+      warnings,
+      async () => {
+        const value = await fetchEsiPages(
+          `/corporations/${pathId(corporationId)}/industry/jobs`,
+          token,
+          signal,
+          { include_completed: "false" },
+        );
+        return value.flatMap((page) => requireRecords(page, "corporation industry jobs"));
+      },
+    ) ?? []).map((job) => ({ job, ownerType: "corporation" as const, groupId: corporationId }));
+  const jobs: IndustryJob[] = [
+    ...(personal ?? []).map((job) => ({ job, ownerType: "character" as const, groupId: characterId })),
+    ...corporation,
+  ];
+  const names = await resolveIndustryJobNames(jobs, token, signal, warnings);
+  const records = jobs.map((job) => jobRecord(job, names));
+  const unresolvedCount = jobs.filter(({ job }) =>
+    jobFacilityName(job, names) === undefined ||
+    !names.has(numericId(job.blueprint_type_id) ?? -1) ||
+    !names.has(numericId(job.installer_id) ?? -1),
+  ).length;
+  if (unresolvedCount > 0) {
+    warnings.push(`Industry job names were unavailable for ${unresolvedCount} record(s).`);
+  }
+  return { records, warnings };
 }
 
 async function loadMining(

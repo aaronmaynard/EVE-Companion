@@ -3,12 +3,14 @@ import type {
   CharacterSkillsRepo,
   AlertRepo,
   CharacterDetailsRepo,
+  Clock,
 } from "../data/ports/repositories";
 
 interface AppServices {
   readonly characterSkills: CharacterSkillsRepo;
   readonly characterDetails: CharacterDetailsRepo;
   readonly alerts: AlertRepo;
+  readonly clock: Clock;
 }
 
 const AppServicesContext = createContext<AppServices | null>(null);

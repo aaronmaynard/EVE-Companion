@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useAppServices } from "../../app/services";
 import type {
   CharacterDetailRecord,
 } from "../../data/ports/repositories";
+import { estimateIndustryJobProgress } from "../../domain/industryProgress";
 import { useLiveCharacterPanels, type LiveCharacterPanelEntry } from "../characters/useLiveCharacterPanels";
 import styles from "./IndustryListsScreen.module.css";
 
@@ -25,7 +27,7 @@ const activityTabs: readonly {
   { id: "research", label: "Research", activityIds: [3, 4] },
   { id: "copying", label: "Copying", activityIds: [5] },
   { id: "invention", label: "Invention", activityIds: [8] },
-  { id: "reactions", label: "Reactions", activityIds: [11] },
+  { id: "reactions", label: "Reactions", activityIds: [9] },
 ];
 
 function field(record: CharacterDetailRecord, label: string): string {
@@ -114,28 +116,46 @@ function PageHeader({
   );
 }
 
-function JobCard({ item }: { readonly item: LiveRecord }) {
+function JobCard({ item, now }: { readonly item: LiveRecord; readonly now: Date }) {
   const { record } = item;
   const activityId = record.activityId;
   const activity = activityTabs.find(({ activityIds }) => activityIds.includes(activityId ?? -1))?.label
     ?? `Activity ${field(record, "Activity ID")}`;
+  const progress = field(record, "Status") === "active"
+    ? estimateIndustryJobProgress(field(record, "Start"), field(record, "End"), now)
+    : null;
   return (
     <article className={styles.jobCard}>
       <div className={styles.jobHeading}>
         <div>
           <p className={styles.ownerLine}>{ownerName(item)}</p>
-          <h3>{`Blueprint type ${field(record, "Blueprint type ID")}`}</h3>
+          <h3>{field(record, "Blueprint")}</h3>
         </div>
         <span className={styles.activityTag}>{activity}</span>
       </div>
       <dl className={styles.detailGrid}>
         <div><dt>Status</dt><dd>{field(record, "Status")}</dd></div>
         <div><dt>Runs</dt><dd>{field(record, "Runs")}</dd></div>
-        <div><dt>Facility ID</dt><dd>{field(record, "Facility ID")}</dd></div>
-        <div><dt>Installer ID</dt><dd>{field(record, "Installer ID")}</dd></div>
+        <div><dt>Facility</dt><dd>{field(record, "Facility")}</dd></div>
+        <div><dt>Installer</dt><dd>{field(record, "Installer")}</dd></div>
         <div><dt>Start</dt><dd>{field(record, "Start")}</dd></div>
         <div><dt>End</dt><dd>{field(record, "End")}</dd></div>
       </dl>
+      {progress !== null && (
+        <div className={styles.jobProgress}>
+          <div className={styles.progressHeading}>
+            <span>Estimated progress</span>
+            <strong>{progress}%</strong>
+          </div>
+          <progress
+            aria-label="Estimated job progress"
+            className={styles.progressBar}
+            max={100}
+            value={progress}
+          />
+          <small>Estimate from ESI-reported start and end times, not ESI telemetry.</small>
+        </div>
+      )}
     </article>
   );
 }
@@ -145,6 +165,12 @@ function activityHref(activity: ActivityFilter): string {
 }
 
 export function IndustryJobsScreen() {
+  const { clock } = useAppServices();
+  const [now, setNow] = useState(() => clock.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(clock.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [clock]);
   const { activity: routeActivity } = useParams();
   const selectedActivity = activityTabs.find(({ id }) => id === routeActivity)?.id ?? "all";
   const state = useLiveCharacterPanels("jobs");
@@ -192,6 +218,7 @@ export function IndustryJobsScreen() {
                 {filteredJobs.map((item, index) => (
                   <JobCard
                     item={item}
+                    now={now}
                     key={`${item.record.ownerType}-${item.record.groupId}-${item.record.recordId ?? index}`}
                   />
                 ))}

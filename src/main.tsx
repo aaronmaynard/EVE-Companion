@@ -16,6 +16,7 @@ const appServices = {
   characterSkills: createEsiCharacterSkillsRepo(),
   characterDetails: createEsiCharacterDetailsRepo(clock),
   alerts: createIndexedDbAlertRepository(),
+  clock,
 };
 
 if (!rootElement) {

@@ -184,6 +184,35 @@
   overflow-wrap: anywhere;
 }
 
+.jobProgress {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.65rem;
+}
+
+.progressHeading {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.progressHeading strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.progressBar {
+  width: 100%;
+  height: 0.55rem;
+  accent-color: var(--color-accent);
+}
+
+.jobProgress small {
+  color: var(--color-muted);
+  font-size: 0.7rem;
+}
+
 .contractTitle {
   margin: 0.4rem 0 0;
   color: var(--color-muted);

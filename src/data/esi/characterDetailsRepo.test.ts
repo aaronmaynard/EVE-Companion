@@ -219,4 +219,101 @@ describe("ESI character details repository", () => {
     ]));
     expect(panel.warnings).toEqual([]);
   });
+
+  it("resolves job blueprint, installer, and facility names from ESI", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/latest/characters/101/industry/jobs") {
+        return jsonResponse([{
+          job_id: 123,
+          activity_id: 9,
+          blueprint_type_id: 46210,
+          installer_id: 101,
+          facility_id: 60003760,
+          station_id: 60003760,
+          runs: 2,
+          status: "active",
+          start_date: "2026-01-01T00:00:00.000Z",
+          end_date: "2026-01-01T01:00:00.000Z",
+        }]);
+      }
+      if (pathname === "/latest/universe/names") {
+        const ids = JSON.parse(String(init?.body)) as number[];
+        expect(ids).toEqual(expect.arrayContaining([46210, 101, 60003760]));
+        return jsonResponse([
+          { category: "inventory_type", id: 46210, name: "Phenolic Composites Reaction Formula" },
+          { category: "character", id: 101, name: "Test Installer" },
+          { category: "station", id: 60003760, name: "Test Facility" },
+        ]);
+      }
+      return jsonResponse({ error: "unexpected request" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const repo = createEsiCharacterDetailsRepo(clock);
+
+    const panel = await repo.loadPanel(
+      "jobs",
+      "101",
+      null,
+      "session-token",
+      new AbortController().signal,
+    );
+
+    expect(panel.records).toHaveLength(1);
+    expect(panel.records[0].activityId).toBe(9);
+    expect(panel.records[0].entries).toEqual(expect.arrayContaining([
+      { label: "Blueprint", value: "Phenolic Composites Reaction Formula" },
+      { label: "Installer", value: "Test Installer" },
+      { label: "Facility", value: "Test Facility" },
+    ]));
+    expect(panel.warnings).toEqual([]);
+  });
+
+  it("resolves a private job structure through the scoped ESI structure endpoint", async () => {
+    const structureId = 1_000_000_001;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/latest/characters/101/industry/jobs") {
+        return jsonResponse([{
+          job_id: 124,
+          activity_id: 1,
+          blueprint_type_id: 4313,
+          installer_id: 101,
+          facility_id: structureId,
+          runs: 1,
+          status: "active",
+          start_date: "2026-01-01T00:00:00.000Z",
+          end_date: "2026-01-01T01:00:00.000Z",
+        }]);
+      }
+      if (pathname === "/latest/universe/names") {
+        return jsonResponse([
+          { category: "inventory_type", id: 4313, name: "Oxygen Fuel Block Blueprint" },
+          { category: "character", id: 101, name: "Test Installer" },
+        ]);
+      }
+      if (pathname === `/latest/universe/structures/${structureId}`) {
+        expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer session-token");
+        return jsonResponse({ name: "Test Engineering Complex" });
+      }
+      return jsonResponse({ error: "unexpected request" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const repo = createEsiCharacterDetailsRepo(clock);
+
+    const panel = await repo.loadPanel(
+      "jobs",
+      "101",
+      null,
+      "session-token",
+      new AbortController().signal,
+    );
+
+    expect(panel.records[0].entries).toEqual(expect.arrayContaining([
+      { label: "Blueprint", value: "Oxygen Fuel Block Blueprint" },
+      { label: "Facility", value: "Test Engineering Complex" },
+      { label: "Installer", value: "Test Installer" },
+    ]));
+    expect(panel.warnings).toEqual([]);
+  });
 });

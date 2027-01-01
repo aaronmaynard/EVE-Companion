@@ -1,5 +1,5 @@
 import { createInMemoryAlertRepository } from "../data/demo/createInMemoryAlertRepository";
-import type { CharacterDetailsRepo } from "../data/ports/repositories";
+import type { CharacterDetailsRepo, Clock } from "../data/ports/repositories";
 
 export const testCharacterDetails: CharacterDetailsRepo = {
   async getProfile(characterId) {
@@ -26,6 +26,7 @@ export const testCharacterDetails: CharacterDetailsRepo = {
 
 export function createTestServices(
   characterDetails: CharacterDetailsRepo = testCharacterDetails,
+  clock: Clock = { now: () => new Date() },
 ) {
   return {
     characterSkills: {
@@ -35,5 +36,6 @@ export function createTestServices(
     },
     characterDetails,
     alerts: createInMemoryAlertRepository(),
+    clock,
   };
 }
