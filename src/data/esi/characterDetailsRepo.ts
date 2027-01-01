@@ -9,6 +9,12 @@ import type {
   Clock,
 } from "../ports/repositories";
 import { fetchEsiJson, fetchEsiPages, fetchEsiPostJson } from "./esiClient";
+import { getLatestSdeRelease, getPiSchematic } from "../sde/planetarySchematics";
+import type {
+  PiMaterialReading,
+  PiPinReading,
+  PiSchematicReading,
+} from "../../domain/piReadings";
 
 type EsiRecord = Record<string, unknown>;
 
@@ -68,6 +74,7 @@ function record(
     | "ownerType"
     | "divisionId"
     | "amountHundredths"
+    | "piPin"
   > = {},
 ): CharacterDetailRecord {
   return { ...metadata, title, entries: entries(fields) };
@@ -127,6 +134,14 @@ function requireNumber(value: unknown, label: string): number {
 
 function numericId(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
+}
+
+function optionalNonnegativeNumber(value: unknown, label: string): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    throw new Error(`ESI returned an invalid ${label}.`);
+  }
+  return value;
 }
 
 function presentFields(
@@ -407,6 +422,11 @@ async function loadPlanets(
   token: string,
   signal: AbortSignal,
 ): Promise<CharacterDetailPanelContent> {
+  interface EsiTypeData {
+    readonly volumeM3?: number;
+    readonly capacityM3?: number;
+  }
+
   const planetsValue = await fetchEsiJson(
     `/characters/${pathId(characterId)}/planets`,
     token,
@@ -415,6 +435,33 @@ async function loadPlanets(
   const planets = requireRecords(planetsValue, "character planets");
   const records: CharacterDetailRecord[] = [];
   const warnings: string[] = [];
+  let sdeReleaseRequest: Promise<string> | null = null;
+  const schematicRequests = new Map<number, Promise<PiSchematicReading>>();
+  const typeRequests = new Map<number, Promise<EsiTypeData>>();
+  const getSchematic = (schematicId: number): Promise<PiSchematicReading> => {
+    const existing = schematicRequests.get(schematicId);
+    if (existing) return existing;
+    sdeReleaseRequest ??= getLatestSdeRelease(signal);
+    const request = sdeReleaseRequest.then((release) =>
+      getPiSchematic(release, schematicId, signal),
+    );
+    schematicRequests.set(schematicId, request);
+    return request;
+  };
+  const getTypeData = (typeId: number): Promise<EsiTypeData> => {
+    const existing = typeRequests.get(typeId);
+    if (existing) return existing;
+    const request = fetchEsiJson(`/universe/types/${pathId(String(typeId))}/`, null, signal)
+      .then((value) => {
+        const type = requireRecord(value, "universe type");
+        return {
+          volumeM3: optionalNonnegativeNumber(type.volume, "type volume"),
+          capacityM3: optionalNonnegativeNumber(type.capacity, "type capacity"),
+        };
+      });
+    typeRequests.set(typeId, request);
+    return request;
+  };
   const loadedPlanets = await Promise.all(planets.map(async (planet) => {
     const planetId = display(planet.planet_id);
     const planetRecords: CharacterDetailRecord[] = [];
@@ -454,6 +501,23 @@ async function loadPlanets(
       }
     }
 
+    const schematicById = new Map<number, PiSchematicReading>();
+    const schematicIds = new Set<number>();
+    for (const pin of pins) {
+      const factory = isRecord(pin.factory_details) ? pin.factory_details : null;
+      const schematicId = numericId(factory?.schematic_id);
+      if (schematicId !== null) schematicIds.add(schematicId);
+    }
+    await Promise.all([...schematicIds].map(async (schematicId) => {
+      const schematic = await captureValue(
+        `Planet ${planetId} schematic ${schematicId}`,
+        signal,
+        warnings,
+        () => getSchematic(schematicId),
+      );
+      if (schematic) schematicById.set(schematicId, schematic);
+    }));
+
     const planetTypeId = numericId(planetInfo?.type_id);
     const systemId = numericId(planet.solar_system_id);
     const ids = new Set<number>();
@@ -468,6 +532,14 @@ async function loadPlanets(
       for (const content of Array.isArray(pin.contents) ? pin.contents.filter(isRecord) : []) {
         const contentTypeId = numericId(content.type_id);
         if (contentTypeId !== null) ids.add(contentTypeId);
+      }
+      const factory = isRecord(pin.factory_details) ? pin.factory_details : null;
+      const schematicId = numericId(factory?.schematic_id);
+      for (const material of schematicById.get(schematicId ?? -1)?.inputs ?? []) {
+        ids.add(material.typeId);
+      }
+      for (const material of schematicById.get(schematicId ?? -1)?.outputs ?? []) {
+        ids.add(material.typeId);
       }
     }
     for (const route of routes) {
@@ -497,6 +569,37 @@ async function loadPlanets(
       return resolvedId === null ? "Not reported" : names.get(resolvedId) ?? `Type ${resolvedId}`;
     };
 
+    const typeIds = new Set<number>();
+    for (const pin of pins) {
+      const pinTypeId = numericId(pin.type_id);
+      if (pinTypeId !== null) typeIds.add(pinTypeId);
+      for (const content of Array.isArray(pin.contents) ? pin.contents.filter(isRecord) : []) {
+        const contentTypeId = numericId(content.type_id);
+        if (contentTypeId !== null) typeIds.add(contentTypeId);
+      }
+    }
+    const typeData = new Map<number, EsiTypeData>();
+    await Promise.all([...typeIds].map(async (typeId) => {
+      const result = await captureValue(
+        `Planet ${planetId} type ${typeId} details`,
+        signal,
+        warnings,
+        () => getTypeData(typeId),
+      );
+      if (result) typeData.set(typeId, result);
+    }));
+    const namedSchematic = (schematic: PiSchematicReading): PiSchematicReading => ({
+      ...schematic,
+      inputs: schematic.inputs.map((material) => ({
+        ...material,
+        name: typeName(material.typeId),
+      })),
+      outputs: schematic.outputs.map((material) => ({
+        ...material,
+        name: typeName(material.typeId),
+      })),
+    });
+
     planetRecords.push(record(
       typeof planetInfo?.name === "string" ? planetInfo.name : `Planet ${planetId}`,
       presentFields([
@@ -521,9 +624,23 @@ async function loadPlanets(
 
     for (const pin of pins) {
       let contentsLabel = "Not reported";
+      let piContents: PiMaterialReading[] | null = null;
       if (pin.contents !== undefined) {
         try {
           const contents = requireRecords(pin.contents, "pin contents");
+          piContents = contents.map((content) => {
+            const typeId = numericId(content.type_id);
+            if (typeId === null) {
+              throw new Error("ESI returned an invalid pin content type ID.");
+            }
+            const amount = requireNumber(content.amount, "pin content amount");
+            return {
+              typeId,
+              name: typeName(typeId),
+              quantity: amount,
+              volumeM3: typeData.get(typeId)?.volumeM3,
+            };
+          });
           contentsLabel = contents.map((content) =>
             `${typeName(content.type_id)} × ${display(content.amount)}`,
           ).join(", ") || "None";
@@ -535,6 +652,37 @@ async function loadPlanets(
       }
       const extractor = isRecord(pin.extractor_details) ? pin.extractor_details : null;
       const factory = isRecord(pin.factory_details) ? pin.factory_details : null;
+      const pinTypeId = numericId(pin.type_id);
+      const extractorProductId = numericId(extractor?.product_type_id);
+      const extractorQuantity = optionalNonnegativeNumber(
+        extractor?.qty_per_cycle,
+        "extractor output",
+      );
+      const schematicId = numericId(factory?.schematic_id);
+      const resolvedSchematic = schematicId === null
+        ? undefined
+        : schematicById.get(schematicId);
+      const piPin: PiPinReading = {
+        contents: piContents,
+        capacityM3: pinTypeId === null
+          ? undefined
+          : typeData.get(pinTypeId)?.capacityM3,
+        extractorProgram: extractor
+          ? {
+            installedAt: typeof pin.install_time === "string" ? pin.install_time : undefined,
+            expiresAt: typeof pin.expiry_time === "string" ? pin.expiry_time : undefined,
+            product: extractorProductId === null
+              ? undefined
+              : {
+                typeId: extractorProductId,
+                name: typeName(extractorProductId),
+              },
+            quantityPerCycle: extractorQuantity,
+            cycleTimeSeconds: optionalNonnegativeNumber(extractor.cycle_time, "extractor cycle time"),
+          }
+          : undefined,
+        schematic: resolvedSchematic ? namedSchematic(resolvedSchematic) : undefined,
+      };
       const extractorHeads = Array.isArray(extractor?.heads)
         ? extractor.heads.filter(isRecord).map((head) =>
           `#${display(head.head_id)} (${display(head.latitude)}, ${display(head.longitude)})`,
@@ -562,6 +710,7 @@ async function loadPlanets(
           groupId: planetId,
           recordId: display(pin.pin_id),
           typeId: numericId(pin.type_id) ?? undefined,
+          piPin,
         },
       ));
     }

@@ -1,6 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { CharacterDetailRecord } from "../../data/ports/repositories";
+import {
+  assessPiFactoryReadiness,
+  calculatePiStorageUsage,
+  estimatePiExtractorProgress,
+  isPiSnapshotFresh,
+  type PiSchematicMaterial,
+} from "../../domain/piReadings";
+import { useAppServices } from "../../app/services";
 import { useLiveCharacterPanels, type LiveCharacterPanelEntry } from "../characters/useLiveCharacterPanels";
 import { orderColonyStructures } from "./orderColonyStructures";
 import styles from "./PlanetaryIndustryScreen.module.css";
@@ -102,23 +110,96 @@ function SectionRecords({
   );
 }
 
-function PinCard({ record }: { readonly record: CharacterDetailRecord }) {
+function formatQuantity(value: number): string {
+  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function formatDuration(milliseconds: number): string {
+  const totalMinutes = Math.ceil(Math.max(0, milliseconds) / 60_000);
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  return `${hours}h ${minutes}m`;
+}
+
+function MaterialList({
+  items,
+  emptyMessage,
+}: {
+  readonly items: readonly { readonly typeId: number; readonly name: string; readonly detail: string }[];
+  readonly emptyMessage: string;
+}) {
+  return items.length > 0 ? (
+    <ul className={styles.materialList}>
+      {items.map(({ typeId, name, detail }) => (
+        <li className={styles.materialItem} key={`${typeId}-${name}`}>
+          <EveImage
+            alt={`${name} icon`}
+            className={styles.materialIcon}
+            fallback={name.slice(0, 1)}
+            src={typeIconUrl(typeId, 64)}
+          />
+          <span>
+            <strong>{name}</strong>
+            <small>{detail}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p className={styles.empty}>{emptyMessage}</p>
+  );
+}
+
+function PinCard({
+  record,
+  now,
+  snapshotFresh,
+}: {
+  readonly record: CharacterDetailRecord;
+  readonly now: Date;
+  readonly snapshotFresh: boolean;
+}) {
+  const reading = record.piPin;
   const summaryLabels = new Set([
-    "Contents",
-    "Production schematic ID",
-    "Extractor product",
-    "Output per cycle",
-    "Cycle time (seconds)",
-    "Program expires",
-    "Expiry",
-    "Last cycle start",
     "Extractor head radius",
     "Extractor heads",
   ]);
+  if (reading?.contents === undefined) summaryLabels.add("Contents");
   const summary = record.entries.filter(({ label }) => summaryLabels.has(label));
   const identifiers = record.entries.filter(({ label }) =>
     ["Pin ID", "Type ID", "Latitude", "Longitude"].includes(label),
   );
+  const isStorage = /launchpad|storage facility/i.test(record.title);
+  const isExtractor = /extractor control unit/i.test(record.title);
+  const isFactory = /industry facility/i.test(record.title);
+  const storageUsage = isStorage
+    ? calculatePiStorageUsage(reading?.contents ?? null, reading?.capacityM3)
+    : null;
+  const extractorProgram = reading?.extractorProgram;
+  const extractorProgress = isExtractor && extractorProgram
+    ? estimatePiExtractorProgress(
+      extractorProgram.installedAt,
+      extractorProgram.expiresAt,
+      now,
+    )
+    : null;
+  const readiness = isFactory && snapshotFresh
+    ? assessPiFactoryReadiness(reading?.contents ?? null, reading?.schematic)
+    : null;
+  const storedItems = reading?.contents?.map(({ typeId, name, quantity }) => ({
+    typeId,
+    name,
+    detail: `${formatQuantity(quantity)} units`,
+  }));
+  const schematicItems = (
+    items: readonly PiSchematicMaterial[],
+  ) => items.map(({ typeId, name, quantity }) => ({
+    typeId,
+    name,
+    detail: `${formatQuantity(quantity)} / cycle`,
+  }));
   return (
     <article className={styles.pinCard}>
       <header className={styles.pinHeader}>
@@ -133,6 +214,134 @@ function PinCard({ record }: { readonly record: CharacterDetailRecord }) {
           <p>Pin {record.recordId ?? "ID not reported"}</p>
         </div>
       </header>
+      {isStorage && (
+        <div className={styles.pinReadings}>
+          <div className={styles.readingBlock}>
+            <h4>Storage</h4>
+            {storageUsage ? (
+              <>
+                <progress
+                  aria-label={`${record.title} storage usage`}
+                  className={styles.storageProgress}
+                  max={100}
+                  value={Math.min(100, Math.max(0, storageUsage.percentage))}
+                />
+                <small>
+                  {formatQuantity(storageUsage.usedM3)} / {formatQuantity(storageUsage.capacityM3)} m3
+                  {" - "}
+                  {formatQuantity(storageUsage.percentage)}% observed
+                </small>
+                {storageUsage.percentage > 100 && (
+                  <p className={styles.statusWarning}>Observed contents exceed the type capacity.</p>
+                )}
+              </>
+            ) : (
+              <p className={styles.empty}>
+                Storage usage unavailable because ESI contents, type volumes, or capacity were not reported.
+              </p>
+            )}
+          </div>
+          <div className={styles.readingBlock}>
+            <h4>Stored items</h4>
+            <MaterialList
+              items={storedItems ?? []}
+              emptyMessage={reading?.contents === null || !reading
+                ? "Stored items were not reported by ESI."
+                : "None"}
+            />
+          </div>
+        </div>
+      )}
+      {!isStorage && reading?.contents !== null && reading?.contents !== undefined && (
+        <div className={styles.readingBlock}>
+          <h4>Stored items</h4>
+          <MaterialList
+            items={storedItems ?? []}
+            emptyMessage="None"
+          />
+        </div>
+      )}
+      {isExtractor && (
+        <div className={styles.readingBlock}>
+          <h4>Extractor program</h4>
+          {extractorProgram?.product ? (
+            <MaterialList
+              items={[{
+                typeId: extractorProgram.product.typeId,
+                name: extractorProgram.product.name,
+                detail: extractorProgram.quantityPerCycle === undefined
+                  ? "Extracting"
+                  : `${formatQuantity(extractorProgram.quantityPerCycle)} per cycle`,
+              }]}
+              emptyMessage="No extractor output reported."
+            />
+          ) : (
+            <p className={styles.statusWarning}>
+              Extractor program details were not reported in this ESI snapshot.
+            </p>
+          )}
+          {extractorProgress ? (
+            <>
+              <p className={extractorProgress.remainingMs === 0
+                ? styles.statusWarning
+                : styles.statusText}>
+                {extractorProgress.remainingMs === 0
+                  ? "Program expiry time has passed in the ESI snapshot"
+                  : `${formatDuration(extractorProgress.remainingMs)} remaining`}
+              </p>
+              <progress
+                aria-label="Estimated extractor program completion"
+                className={styles.extractorProgress}
+                max={100}
+                value={extractorProgress.completedPercentage}
+              />
+              <small>Whole program duration from ESI install and expiry times; not cycle progress.</small>
+            </>
+          ) : extractorProgram && (
+            <p className={styles.empty}>Program timing is unavailable from the ESI snapshot.</p>
+          )}
+        </div>
+      )}
+      {isFactory && (
+        <div className={styles.readingBlock}>
+          <h4>Production</h4>
+          {reading?.schematic ? (
+            <>
+              <p className={styles.schematicName}>{reading.schematic.name}</p>
+              <span className={styles.materialLabel}>Configured output</span>
+              <MaterialList
+                items={schematicItems(reading.schematic.outputs)}
+                emptyMessage="No output materials are listed in the SDE schematic."
+              />
+              <span className={styles.materialLabel}>Inputs per cycle</span>
+              <MaterialList
+                items={schematicItems(reading.schematic.inputs)}
+                emptyMessage="No input materials are listed in the SDE schematic."
+              />
+              {snapshotFresh && readiness && readiness.missingInputs.length > 0 ? (
+                <p className={styles.statusWarning}>
+                  Likely waiting for resources. Required inputs missing from this ESI snapshot:
+                  {" "}
+                  {readiness.missingInputs.map(({ name }) => name).join(", ")}.
+                </p>
+              ) : snapshotFresh && readiness ? (
+                <p className={styles.statusText}>
+                  Inputs are present in the ESI snapshot; actual operating status is not reported.
+                </p>
+              ) : (
+                <p className={styles.empty}>
+                  Resource status is unknown because this snapshot is stale or contents were not reported.
+                </p>
+              )}
+              <small>Configured recipe output; ESI does not report whether the facility is producing.</small>
+            </>
+          ) : (
+            <p className={styles.empty}>
+              Configured production details are unavailable from the ESI schematic and SDE recipe data.
+            </p>
+          )}
+        </div>
+      )}
       {summary.length > 0 ? (
         <dl className={styles.pinSummary}>
           {summary.map(({ label, value }) => (
@@ -142,9 +351,11 @@ function PinCard({ record }: { readonly record: CharacterDetailRecord }) {
             </div>
           ))}
         </dl>
-      ) : (
+      ) : !isStorage && !isExtractor && !isFactory && reading?.contents === null ? (
+        <p className={styles.empty}>ESI did not report stored contents for this pin.</p>
+      ) : !isStorage && !isExtractor && !isFactory && !reading ? (
         <p className={styles.empty}>ESI returned no stored contents or operating details for this pin.</p>
-      )}
+      ) : null}
       {identifiers.length > 0 && (
         <details className={styles.pinDetails}>
           <summary>Location and pin identifiers</summary>
@@ -162,9 +373,13 @@ function PinCard({ record }: { readonly record: CharacterDetailRecord }) {
 function PinSection({
   records,
   unavailable,
+  now,
+  snapshotFresh,
 }: {
   readonly records: readonly CharacterDetailRecord[];
   readonly unavailable: boolean;
+  readonly now: Date;
+  readonly snapshotFresh: boolean;
 }) {
   return (
     <section className={styles.window}>
@@ -172,7 +387,12 @@ function PinSection({
       {records.length > 0 ? (
         <div className={styles.pinList}>
           {records.map((record, index) => (
-            <PinCard key={`${record.recordId ?? record.title}-${index}`} record={record} />
+            <PinCard
+              key={`${record.recordId ?? record.title}-${index}`}
+              now={now}
+              record={record}
+              snapshotFresh={snapshotFresh}
+            />
           ))}
         </div>
       ) : (
@@ -280,6 +500,12 @@ function PlanetHero({
 }
 
 export function PlanetaryIndustryScreen() {
+  const { clock } = useAppServices();
+  const [now, setNow] = useState(() => clock.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(clock.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [clock]);
   const state = useLiveCharacterPanels("pi");
   const navigate = useNavigate();
   const { characterId: routeCharacterId, planetId: routePlanetId } = useParams();
@@ -291,6 +517,8 @@ export function PlanetaryIndustryScreen() {
     ? allRecords.filter((record) => record.groupId === routePlanetId)
     : [];
   const selectedPlanet = planets.find((record) => record.groupId === routePlanetId);
+  const snapshotLastUpdate = selectedPlanet ? field(selectedPlanet, "Last update") : "Not reported";
+  const snapshotFresh = isPiSnapshotFresh(snapshotLastUpdate, now);
   const layoutUnavailable = selectedEntry?.panel?.warnings.some((warning) =>
     warning.startsWith(`Planet ${routePlanetId} layout:`),
   ) ?? false;
@@ -307,7 +535,7 @@ export function PlanetaryIndustryScreen() {
         <p className={styles.eyebrow}>Live ESI data · Read-only</p>
         <h1 className={styles.pageTitle}>Planetary industry</h1>
         <p className={styles.pageDescription}>
-          Choose a character, then open a planet to view its ESI-reported structures, stored items, and routes. No inferred colony map or production forecast.
+          Choose a character and planet to view the ESI snapshot, configured PI recipes, and clearly labeled storage and program estimates.
         </p>
       </header>
       {state.status === "loading" && <p aria-live="polite" className={styles.message}>Loading planetary data…</p>}
@@ -393,12 +621,22 @@ export function PlanetaryIndustryScreen() {
             />
           )}
           {selectedPlanet && (
+            <p className={styles.snapshotNotice} role="status">
+              {snapshotFresh
+                ? `Resource indicators use the ESI snapshot from ${formatDate(snapshotLastUpdate)}.`
+                : "Resource indicators are unknown because the ESI snapshot is older than seven days or its timestamp is unavailable."}
+              {" "}ESI does not report whether a PI facility is running or why it may be stalled.
+            </p>
+          )}
+          {selectedPlanet && (
             <>
               <PinSection
                 records={orderColonyStructures(
                   selectedPlanetRecords.filter((record) => record.kind === "pin"),
                 )}
                 unavailable={layoutUnavailable}
+                now={now}
+                snapshotFresh={snapshotFresh}
               />
               <SectionRecords
                 title="Links"
