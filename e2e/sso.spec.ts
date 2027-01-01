@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { requestedScopes } from "../src/features/characters/ssoScopes";
 
-test("connects a character through PKCE and fetches live skills without retaining refresh tokens", async ({
+test("refreshes access across tabs without persisting access tokens", async ({
   page,
 }) => {
   const clientId = "8073f6b88ac24b3e844762dcea0c4e31";
@@ -24,8 +24,21 @@ test("connects a character through PKCE and fetches live skills without retainin
     .setIssuedAt()
     .setExpirationTime("5m")
     .sign(privateKey);
+  const refreshedAccessToken = await new SignJWT({
+    aud: [clientId, "EVE Online"],
+    name: "Synthetic Capsuleer",
+    scp: ["publicData", ...requestedScopes].join(" "),
+  })
+    .setProtectedHeader({ alg: "RS256", kid: "integration-test-key" })
+    .setIssuer("https://login.eveonline.com")
+    .setSubject("CHARACTER:EVE:123456")
+    .setIssuedAt()
+    .setExpirationTime("5m")
+    .sign(privateKey);
+  let refreshCount = 0;
+  const skillAccessTokens: string[] = [];
 
-  await page.route(
+  await page.context().route(
     "https://login.eveonline.com/.well-known/oauth-authorization-server",
     (route) =>
       route.fulfill({
@@ -39,7 +52,7 @@ test("connects a character through PKCE and fetches live skills without retainin
         }),
       }),
   );
-  await page.route("https://login.eveonline.com/v2/oauth/authorize**", async (route) => {
+  await page.context().route("https://login.eveonline.com/v2/oauth/authorize**", async (route) => {
     const authorization = new URL(route.request().url());
     expect(authorization.searchParams.get("scope")).toBe(requestedScopes.join(" "));
     const redirectUri = authorization.searchParams.get("redirect_uri");
@@ -48,38 +61,55 @@ test("connects a character through PKCE and fetches live skills without retainin
     callback.searchParams.set("state", authorization.searchParams.get("state") ?? "");
     await route.fulfill({ status: 302, headers: { location: callback.toString() } });
   });
-  await page.route("https://login.eveonline.com/v2/oauth/token", async (route) => {
+  await page.context().route("https://login.eveonline.com/v2/oauth/token", async (route) => {
     const requestBody = new URLSearchParams(route.request().postData() ?? "");
+    if (requestBody.get("grant_type") === "refresh_token") {
+      refreshCount += 1;
+      expect(requestBody.get("refresh_token")).toBe("initial-refresh-token");
+      expect(requestBody.get("client_id")).toBe(clientId);
+      expect(requestBody.has("client_secret")).toBe(false);
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          access_token: refreshedAccessToken,
+          refresh_token: "rotated-refresh-token",
+          token_type: "Bearer",
+        }),
+      });
+      return;
+    }
     expect(requestBody.get("code_verifier")).toBeTruthy();
     await route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
         access_token: accessToken,
-        refresh_token: "must-not-be-retained",
+        refresh_token: "initial-refresh-token",
         token_type: "Bearer",
       }),
     });
   });
-  await page.route("https://login.eveonline.com/oauth/jwks", (route) =>
+  await page.context().route("https://login.eveonline.com/oauth/jwks", (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({ keys: [publicJwk] }),
     }),
   );
-  await page.route(
+  await page.context().route(
     (url) =>
       url.hostname === "esi.evetech.net" &&
       url.pathname === "/latest/characters/123456/skills",
-    (route) =>
-      route.fulfill({
+    async (route) => {
+      skillAccessTokens.push(route.request().headers().authorization ?? "");
+      await route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({
           skills: [{ skill_id: 1 }, { skill_id: 2 }, { skill_id: 3 }],
           total_sp: 15400,
         }),
-      }),
+      });
+    },
   );
-  await page.route(
+  await page.context().route(
     (url) =>
       url.hostname === "esi.evetech.net" &&
       [
@@ -157,8 +187,16 @@ test("connects a character through PKCE and fetches live skills without retainin
     return raw ? JSON.parse(raw) : [];
   });
   expect(savedSession).toHaveLength(1);
-  expect(savedSession[0]).not.toHaveProperty("refresh_token");
+  expect(savedSession[0]).not.toHaveProperty("refreshToken");
   expect(savedSession[0].accessToken).toBe(accessToken);
+  expect(await page.evaluate(() => {
+    const raw = localStorage.getItem("ecmc:sso:refresh-tokens");
+    return raw ? JSON.parse(raw) : [];
+  })).toEqual([{
+    characterId: "123456",
+    characterName: "Synthetic Capsuleer",
+    refreshToken: "initial-refresh-token",
+  }]);
 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("./industry/pi/123456/40009077");
@@ -174,10 +212,34 @@ test("connects a character through PKCE and fetches live skills without retainin
   }));
   expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
 
-  await page.goto("./characters");
-  await page.getByRole("button", { name: "Remove Synthetic Capsuleer from this tab" }).click();
-  await expect(page.getByText("No characters are connected in this tab.")).toBeVisible();
+  const resumedPage = await page.context().newPage();
+  await resumedPage.goto("./characters");
+  await expect(resumedPage.getByText(/Live ESI: 3 skills/)).toBeVisible();
+  expect(refreshCount).toBe(1);
+  expect(skillAccessTokens).toContain(`Bearer ${accessToken}`);
+  expect(skillAccessTokens).toContain(`Bearer ${refreshedAccessToken}`);
+  expect(await resumedPage.evaluate(() => {
+    const raw = sessionStorage.getItem("ecmc:sso:character-sessions");
+    return raw ? JSON.parse(raw) : [];
+  })).toEqual([expect.objectContaining({
+    characterId: "123456",
+    accessToken: refreshedAccessToken,
+  })]);
+  expect(await resumedPage.evaluate(() => {
+    const raw = localStorage.getItem("ecmc:sso:refresh-tokens");
+    return raw ? JSON.parse(raw) : [];
+  })).toEqual([{
+    characterId: "123456",
+    characterName: "Synthetic Capsuleer",
+    refreshToken: "rotated-refresh-token",
+  }]);
+
+  await resumedPage.getByRole("button", { name: "Remove Synthetic Capsuleer from this tab" }).click();
+  await expect(resumedPage.getByText("No characters are connected in this tab.")).toBeVisible();
   await expect(
-    page.evaluate(() => sessionStorage.getItem("ecmc:sso:character-sessions")),
+    resumedPage.evaluate(() => sessionStorage.getItem("ecmc:sso:character-sessions")),
+  ).resolves.toBeNull();
+  await expect(
+    resumedPage.evaluate(() => localStorage.getItem("ecmc:sso:refresh-tokens")),
   ).resolves.toBeNull();
 });

@@ -5,6 +5,7 @@ import { useAppServices } from "../../app/services";
 import {
   beginEveSsoSignIn,
   consumeEveSsoCallback,
+  EveSessionExpiredError,
   readCharacterSessions,
   verifyCharacterSession,
   writeCharacterSessions,
@@ -48,15 +49,17 @@ export function CharacterConnections() {
       }
 
       let nextSessions: EveCharacterSession[] = [];
+      const verificationErrors = new Map<string, string>();
       for (const savedSession of savedSessions) {
-        if (savedSession.expiresAt <= Date.now()) {
-          nextSessions.push(savedSession);
-          continue;
-        }
         try {
           nextSessions.push(await verifyCharacterSession(savedSession));
         } catch (verificationError) {
-          setError(messageOf(verificationError));
+          const message = messageOf(verificationError);
+          verificationErrors.set(savedSession.characterId, message);
+          setError(message);
+          if (!(verificationError instanceof EveSessionExpiredError)) {
+            nextSessions.push(savedSession);
+          }
         }
       }
 
@@ -90,7 +93,8 @@ export function CharacterConnections() {
             ...current,
             [session.characterId]: {
               status: "error",
-              message: "This sign-in expired. Connect the character again to refresh live data.",
+              message: verificationErrors.get(session.characterId)
+                ?? "This sign-in expired. Connect the character again to refresh live data.",
             },
           }));
           continue;
@@ -175,9 +179,9 @@ export function CharacterConnections() {
         </details>
       </div>
       <p className={styles.notice}>
-        Access tokens stay in this browser tab and are cleared when the tab closes or a character
-        is removed. No refresh tokens are retained. To revoke SSO authorization, use EVE's
-        authorized applications settings.
+        Access tokens stay in this browser tab and are cleared when it closes. EVE SSO refresh
+        tokens are stored on this device for automatic renewal; removing a character clears its
+        stored token. To revoke SSO authorization, use EVE&apos;s authorized applications settings.
       </p>
       {error && (
         <p aria-live="polite" className={styles.error}>

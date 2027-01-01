@@ -10,12 +10,32 @@ const callbackKey = "ecmc:sso:app-callback";
 const stateKey = "ecmc:sso:app-state";
 const verifierKey = "ecmc:sso:app-verifier";
 export const characterSessionsKey = "ecmc:sso:character-sessions";
+export const refreshTokensKey = "ecmc:sso:refresh-tokens";
 
 export interface EveCharacterSession {
   readonly characterId: string;
   readonly characterName: string;
   readonly expiresAt: number;
   readonly accessToken: string;
+  readonly refreshToken?: string;
+}
+
+export class EveSessionExpiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EveSessionExpiredError";
+  }
+}
+
+interface PersistedRefreshToken {
+  readonly characterId: string;
+  readonly characterName: string;
+  readonly refreshToken: string;
+}
+
+interface SsoTokens {
+  readonly accessToken: string;
+  readonly refreshToken?: string;
 }
 
 interface SsoMetadata {
@@ -34,6 +54,7 @@ interface CallbackPayload {
 
 let ssoMetadataCache: SsoMetadata | null = null;
 let jwksCache: ReturnType<typeof createRemoteJWKSet> | null = null;
+const refreshRequests = new Map<string, Promise<EveCharacterSession>>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -165,14 +186,21 @@ function parseCallbackPayload(value: unknown): CallbackPayload {
   return { code, state, error };
 }
 
-function parseTokenResponse(value: unknown): string {
-  if (!isRecord(value) || typeof value.access_token !== "string") {
+function parseTokenResponse(value: unknown): SsoTokens {
+  if (!isRecord(value) || typeof value.access_token !== "string" || value.access_token.length === 0) {
     throw new Error("EVE SSO did not return an access token.");
   }
   if (value.token_type !== "Bearer") {
     throw new Error("EVE SSO returned an unsupported token type.");
   }
-  return value.access_token;
+  if (value.refresh_token !== undefined &&
+      (typeof value.refresh_token !== "string" || value.refresh_token.length === 0)) {
+    throw new Error("EVE SSO returned an invalid refresh token.");
+  }
+  return {
+    accessToken: value.access_token,
+    refreshToken: typeof value.refresh_token === "string" ? value.refresh_token : undefined,
+  };
 }
 
 async function validateAccessToken(accessToken: string, metadata: SsoMetadata): Promise<EveCharacterSession> {
@@ -225,6 +253,13 @@ async function validateAccessToken(accessToken: string, metadata: SsoMetadata): 
 export async function verifyCharacterSession(
   session: EveCharacterSession,
 ): Promise<EveCharacterSession> {
+  if (!session.accessToken || session.expiresAt <= Date.now()) {
+    if (!session.refreshToken) {
+      throw new EveSessionExpiredError("This sign-in expired. Connect the character again.");
+    }
+    return refreshCharacterSession(session, session.refreshToken);
+  }
+
   const verified = await validateAccessToken(session.accessToken, await getSsoMetadata());
   if (
     verified.characterId !== session.characterId ||
@@ -233,7 +268,75 @@ export async function verifyCharacterSession(
   ) {
     throw new Error("The saved character session did not match its signed SSO token.");
   }
-  return verified;
+  return { ...verified, refreshToken: session.refreshToken };
+}
+
+async function readSsoErrorCode(response: Response): Promise<string | null> {
+  const body = await response.text();
+  if (body.length === 0) return null;
+  try {
+    const payload: unknown = JSON.parse(body);
+    return isRecord(payload) && typeof payload.error === "string" ? payload.error : null;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshCharacterSession(
+  session: EveCharacterSession,
+  refreshToken: string,
+): Promise<EveCharacterSession> {
+  const existing = refreshRequests.get(session.characterId);
+  if (existing) return existing;
+
+  const refresh = (async () => {
+    const metadata = await getSsoMetadata();
+    const response = await fetch(metadata.tokenEndpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+        client_id: clientId,
+      }),
+    });
+    if (!response.ok) {
+      const errorCode = await readSsoErrorCode(response);
+      if (errorCode === "invalid_grant") {
+        writeCharacterSessions(
+          readCharacterSessions().filter(({ characterId }) => characterId !== session.characterId),
+        );
+        throw new EveSessionExpiredError(
+          "EVE SSO reports this refresh token is expired or revoked. Connect the character again.",
+        );
+      }
+      throw new Error(`EVE SSO token refresh returned HTTP ${response.status}.`);
+    }
+
+    const tokens = parseTokenResponse(await response.json());
+    const verified = await validateAccessToken(tokens.accessToken, metadata);
+    if (verified.characterId !== session.characterId) {
+      throw new Error("The refreshed EVE SSO token identified a different character.");
+    }
+    const refreshed = {
+      ...verified,
+      refreshToken: tokens.refreshToken ?? refreshToken,
+    };
+    const currentSessions = readCharacterSessions().filter(
+      ({ characterId }) => characterId !== session.characterId,
+    );
+    writeCharacterSessions([...currentSessions, refreshed]);
+    return refreshed;
+  })();
+
+  refreshRequests.set(session.characterId, refresh);
+  try {
+    return await refresh;
+  } finally {
+    if (refreshRequests.get(session.characterId) === refresh) {
+      refreshRequests.delete(session.characterId);
+    }
+  }
 }
 
 export async function consumeEveSsoCallback(): Promise<EveCharacterSession | null> {
@@ -283,16 +386,19 @@ export async function consumeEveSsoCallback(): Promise<EveCharacterSession | nul
     throw new Error(`EVE SSO token exchange returned HTTP ${tokenResponse.status}.`);
   }
   const tokenPayload: unknown = await tokenResponse.json();
-  const accessToken = parseTokenResponse(tokenPayload);
-  return validateAccessToken(accessToken, metadata);
+  const tokens = parseTokenResponse(tokenPayload);
+  if (!tokens.refreshToken) {
+    throw new Error("EVE SSO did not return a refresh token for persistent sign-in.");
+  }
+  return {
+    ...await validateAccessToken(tokens.accessToken, metadata),
+    refreshToken: tokens.refreshToken,
+  };
 }
 
-export function readCharacterSessions(): EveCharacterSession[] {
+function readStoredAccessSessions(): EveCharacterSession[] {
   const raw = sessionStorage.getItem(characterSessionsKey);
-  if (raw === null) {
-    return [];
-  }
-
+  if (raw === null) return [];
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -302,7 +408,6 @@ export function readCharacterSessions(): EveCharacterSession[] {
   if (!Array.isArray(value)) {
     throw new Error("The saved character sessions are invalid. Remove them and reconnect.");
   }
-
   const sessions: EveCharacterSession[] = [];
   for (const item of value) {
     if (
@@ -310,6 +415,7 @@ export function readCharacterSessions(): EveCharacterSession[] {
       typeof item.characterId !== "string" ||
       typeof item.characterName !== "string" ||
       typeof item.expiresAt !== "number" ||
+      !Number.isFinite(item.expiresAt) ||
       typeof item.accessToken !== "string"
     ) {
       throw new Error("The saved character sessions are invalid. Remove them and reconnect.");
@@ -324,10 +430,85 @@ export function readCharacterSessions(): EveCharacterSession[] {
   return sessions;
 }
 
-export function writeCharacterSessions(sessions: readonly EveCharacterSession[]): void {
-  if (sessions.length === 0) {
-    sessionStorage.removeItem(characterSessionsKey);
-    return;
+function readPersistedRefreshTokens(): PersistedRefreshToken[] {
+  const raw = localStorage.getItem(refreshTokensKey);
+  if (raw === null) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error("The saved refresh tokens are invalid. Remove them and reconnect.");
   }
-  sessionStorage.setItem(characterSessionsKey, JSON.stringify(sessions));
+  if (!Array.isArray(value)) {
+    throw new Error("The saved refresh tokens are invalid. Remove them and reconnect.");
+  }
+  const tokens: PersistedRefreshToken[] = [];
+  const characterIds = new Set<string>();
+  for (const item of value) {
+    if (
+      !isRecord(item) ||
+      typeof item.characterId !== "string" ||
+      typeof item.characterName !== "string" ||
+      typeof item.refreshToken !== "string" ||
+      item.refreshToken.length === 0 ||
+      characterIds.has(item.characterId)
+    ) {
+      throw new Error("The saved refresh tokens are invalid. Remove them and reconnect.");
+    }
+    characterIds.add(item.characterId);
+    tokens.push({
+      characterId: item.characterId,
+      characterName: item.characterName,
+      refreshToken: item.refreshToken,
+    });
+  }
+  return tokens;
+}
+
+export function readCharacterSessions(): EveCharacterSession[] {
+  const accessSessions = readStoredAccessSessions();
+  const refreshTokens = readPersistedRefreshTokens();
+  const refreshByCharacter = new Map(
+    refreshTokens.map((token) => [token.characterId, token]),
+  );
+  const sessions = accessSessions.map((session) => ({
+    ...session,
+    refreshToken: refreshByCharacter.get(session.characterId)?.refreshToken,
+  }));
+  const accessCharacterIds = new Set(accessSessions.map(({ characterId }) => characterId));
+  for (const token of refreshTokens) {
+    if (!accessCharacterIds.has(token.characterId)) {
+      sessions.push({
+        characterId: token.characterId,
+        characterName: token.characterName,
+        expiresAt: 0,
+        accessToken: "",
+        refreshToken: token.refreshToken,
+      });
+    }
+  }
+  return sessions;
+}
+
+export function writeCharacterSessions(sessions: readonly EveCharacterSession[]): void {
+  const accessSessions = sessions.map(({ characterId, characterName, expiresAt, accessToken }) => ({
+    characterId,
+    characterName,
+    expiresAt,
+    accessToken,
+  }));
+  const refreshTokens = sessions.flatMap(({ characterId, characterName, refreshToken }) =>
+    refreshToken ? [{ characterId, characterName, refreshToken }] : [],
+  );
+
+  if (refreshTokens.length === 0) {
+    localStorage.removeItem(refreshTokensKey);
+  } else {
+    localStorage.setItem(refreshTokensKey, JSON.stringify(refreshTokens));
+  }
+  if (accessSessions.length === 0) {
+    sessionStorage.removeItem(characterSessionsKey);
+  } else {
+    sessionStorage.setItem(characterSessionsKey, JSON.stringify(accessSessions));
+  }
 }
