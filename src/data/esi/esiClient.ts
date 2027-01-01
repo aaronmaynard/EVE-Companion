@@ -6,6 +6,7 @@ async function requestEsi(
   accessToken: string | null,
   signal: AbortSignal,
   query: Readonly<Record<string, string>> = {},
+  body?: unknown,
 ): Promise<Response> {
   const url = new URL(`${esiBaseUrl}${path}`);
   url.searchParams.set("datasource", "tranquility");
@@ -20,7 +21,13 @@ async function requestEsi(
     headers.Authorization = `Bearer ${accessToken}`;
   }
 
-  const response = await fetch(url.toString(), { headers, signal });
+  const request: RequestInit = { headers, signal };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    request.method = "POST";
+    request.body = JSON.stringify(body);
+  }
+  const response = await fetch(url.toString(), request);
   if (!response.ok) {
     throw new Error(`ESI ${path} request returned HTTP ${response.status}.`);
   }
@@ -34,6 +41,17 @@ export async function fetchEsiJson(
   query: Readonly<Record<string, string>> = {},
 ): Promise<unknown> {
   const response = await requestEsi(path, accessToken, signal, query);
+  return response.json();
+}
+
+export async function fetchEsiPostJson(
+  path: string,
+  body: unknown,
+  accessToken: string | null,
+  signal: AbortSignal,
+  query: Readonly<Record<string, string>> = {},
+): Promise<unknown> {
+  const response = await requestEsi(path, accessToken, signal, query, body);
   return response.json();
 }
 

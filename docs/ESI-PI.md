@@ -1,27 +1,42 @@
 # ESI planetary colony data
 
-The current official ESI OpenAPI document is available at
-[`https://esi.evetech.net/meta/openapi.json`](https://esi.evetech.net/meta/openapi.json).
-Its `GET /characters/{character_id}/planets/{planet_id}` operation is named
-“Get colony layout.” The response includes:
+The planetary-industry UI uses read-only GET endpoints documented in the
+[official ESI OpenAPI document](https://esi.evetech.net/meta/openapi.json).
+The `GET /characters/{character_id}/planets` response identifies a character's
+colonies. `GET /characters/{character_id}/planets/{planet_id}` (“Get colony
+layout”) returns the layout fields the app renders:
 
-- Pins with `pin_id`, `type_id`, `latitude`, and `longitude`, plus available
-  contents and facility details.
-- Links with `source_pin_id`, `destination_pin_id`, and `link_level`.
-- Routes with source/destination pin IDs, `content_type_id`, `quantity`, and
-  optional `waypoints`.
+- Pins: `pin_id`, `type_id`, coordinates, contents, expiry/cycle timestamps,
+  optional `extractor_details`, and optional `factory_details`.
+- `extractor_details`: `product_type_id`, `qty_per_cycle`, `cycle_time`,
+  `head_radius`, and `heads` containing ESI-returned head IDs and coordinates.
+- `factory_details`: `schematic_id`.
+- Links: source/destination pin IDs and link level.
+- Routes: source/destination pin IDs, `content_type_id`, quantity, and
+  optional waypoints.
 
-The current specification requires the OAuth scope
-`esi-planets.manage_planets.v1` for this endpoint. Although this route is a
-`GET`, the scope is outside the app's current minimum-scope, read-only SSO
-configuration; the app must not request it without a separate scope decision.
-The [official ESI endpoint documentation](https://developers.eveonline.com/docs/services/esi/endpoints/)
-directs developers to the API Explorer for endpoint details.
+The endpoint requires `esi-planets.manage_planets.v1`, which is part of the
+app's approved SSO scope set. This app uses that scope only for documented GET
+requests; it does not call ESI write endpoints or change game state. Fields are
+shown only when returned by ESI. The UI does not calculate extractor output,
+invent storage totals, or reconstruct a colony map.
 
-The PI screen currently renders simulated demo snapshots, not this ESI response.
-Its former “Colony layout map” displayed simulated link capacity and route
-transfer timing, which are not fields in the ESI response, and did not use the
-ESI pin coordinates. That panel has been removed rather than implying those
-values are observed colony layout. A future ESI-backed view should render only
-the returned coordinates, links, and routes, and distinguish any separately
-calculated estimates from observed fields.
+For readable labels, `POST /universe/names` resolves the numeric type and solar
+system IDs returned by ESI. This request only looks up names; its JSON body is
+the list of IDs and it does not mutate game state. `GET /universe/planets/{planet_id}`
+provides the planet name and type ID.
+
+Planetary Industry portraits use the EVE Image Server's documented type icon
+variation at
+`https://images.evetech.net/types/{type_id}/icon?size=64` (or `size=128` for
+the detail hero). Character portraits use its documented
+`characters/{character_id}/portrait` variation. The Image Server documentation
+lists `types` and `characters` as supported categories, not `planets`; planet
+icons therefore use the ESI-returned planet type ID rather than an invented
+planet-image route.
+
+Sources:
+
+- [ESI OpenAPI](https://esi.evetech.net/meta/openapi.json)
+- [ESI endpoint documentation](https://developers.eveonline.com/docs/services/esi/endpoints/)
+- [EVE Image Server documentation](https://developers.eveonline.com/docs/services/image-server/)

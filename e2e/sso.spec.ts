@@ -79,6 +79,73 @@ test("connects a character through PKCE and fetches live skills without retainin
         }),
       }),
   );
+  await page.route(
+    (url) =>
+      url.hostname === "esi.evetech.net" &&
+      [
+        "/latest/characters/123456",
+        "/latest/corporations/501",
+        "/latest/characters/123456/planets",
+        "/latest/universe/planets/40009077",
+        "/latest/characters/123456/planets/40009077",
+        "/latest/universe/names",
+      ].includes(url.pathname),
+    async (route) => {
+      const { pathname } = new URL(route.request().url());
+      const responses: Record<string, unknown> = {
+        "/latest/characters/123456": { name: "Synthetic Capsuleer", corporation_id: 501 },
+        "/latest/corporations/501": { name: "Synthetic Corporation", ticker: "SYN" },
+        "/latest/characters/123456/planets": [{
+          planet_id: 40009077,
+          planet_type: "barren",
+          solar_system_id: 30000142,
+          last_update: "2026-12-23T00:00:00.000Z",
+          num_pins: 1,
+          upgrade_level: 5,
+        }],
+        "/latest/universe/planets/40009077": {
+          name: "Jita I",
+          planet_id: 40009077,
+          system_id: 30000142,
+          type_id: 2016,
+        },
+        "/latest/characters/123456/planets/40009077": {
+          pins: [{
+            pin_id: 6001,
+            type_id: 3061,
+            latitude: 0.1,
+            longitude: 0.2,
+            contents: [{ type_id: 34, amount: 500 }],
+            extractor_details: {
+              product_type_id: 34,
+              qty_per_cycle: 10,
+              cycle_time: 3600,
+              head_radius: 0.01,
+              heads: [{ head_id: 1, latitude: 0.2, longitude: 0.3 }],
+            },
+          }],
+          links: [],
+          routes: [],
+        },
+      };
+      if (pathname === "/latest/universe/names") {
+        expect(route.request().method()).toBe("POST");
+        const ids = route.request().postDataJSON() as number[];
+        const names = [
+          { id: 2016, name: "Planet (Barren)" },
+          { id: 30000142, name: "Jita" },
+          { id: 3061, name: "Ice Extractor Control Unit" },
+          { id: 34, name: "Tritanium" },
+        ].filter(({ id }) => ids.includes(id));
+        await route.fulfill({ contentType: "application/json", body: JSON.stringify(names) });
+        return;
+      }
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(responses[pathname]),
+      });
+    },
+  );
 
   await page.goto("./characters");
   await page.getByRole("button", { name: "Connect a character" }).click();
@@ -93,6 +160,21 @@ test("connects a character through PKCE and fetches live skills without retainin
   expect(savedSession[0]).not.toHaveProperty("refresh_token");
   expect(savedSession[0].accessToken).toBe(accessToken);
 
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("./industry/pi/123456/40009077");
+  await expect(page.getByRole("heading", { name: "Jita I" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ice Extractor Control Unit" })).toBeVisible();
+  await expect(page.getByText("Tritanium × 500")).toBeVisible();
+  await expect(page.getByText("#1 (0.2, 0.3)")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Planet (Barren) planet portrait" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Synthetic Capsuleer character portrait" })).toBeVisible();
+  const dimensions = await page.evaluate(() => ({
+    document: document.documentElement.scrollWidth,
+    viewport: document.documentElement.clientWidth,
+  }));
+  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+
+  await page.goto("./characters");
   await page.getByRole("button", { name: "Remove Synthetic Capsuleer from this tab" }).click();
   await expect(page.getByText("No characters are connected in this tab.")).toBeVisible();
   await expect(

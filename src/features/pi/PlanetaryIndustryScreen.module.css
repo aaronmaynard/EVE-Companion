@@ -24,8 +24,7 @@
 
 .pageDescription,
 .message,
-.empty,
-.ownerLine {
+.empty {
   color: var(--color-muted);
   line-height: 1.5;
 }
@@ -68,8 +67,7 @@
 }
 
 .characterList,
-.planetList,
-.recordList {
+.planetList {
   display: grid;
 }
 
@@ -96,16 +94,269 @@
   background: #17262a;
 }
 
-.characterIcon,
-.planetIcon {
-  display: grid;
+.characterPortrait,
+.heroCharacterPortrait,
+.planetPortrait,
+.planetHeroPortrait,
+.structureIcon {
+  display: block;
+  flex: 0 0 auto;
+  border: 1px solid var(--color-border);
+  background: #10191b;
+  object-fit: cover;
+}
+
+.characterPortrait {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+}
+
+.planetPortrait {
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 50%;
+}
+
+.planetHeroPortrait {
+  width: 6rem;
+  height: 6rem;
+  border-color: var(--color-accent);
+  border-radius: 50%;
+}
+
+.heroCharacterPortrait {
   width: 2.5rem;
   height: 2.5rem;
-  flex: 0 0 2.5rem;
+  border-radius: 50%;
+}
+
+.structureIcon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.35rem;
+}
+
+.imageFallback {
+  display: grid;
   place-items: center;
-  border: 1px solid var(--color-border);
   color: var(--color-accent);
-  font-size: 1.1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.characterPortrait.imageFallback,
+.heroCharacterPortrait.imageFallback {
+  border-radius: 50%;
+}
+
+.planetPortrait.imageFallback,
+.planetHeroPortrait.imageFallback {
+  border-color: var(--color-accent);
+  border-radius: 50%;
+}
+
+.planetHero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.heroIdentity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.heroTitle {
+  min-width: 0;
+}
+
+.heroTitle h2 {
+  margin: 0.15rem 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.05rem, 3vw, 1.4rem);
+  font-weight: 500;
+}
+
+.heroTitle > p:last-child {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.colonyOwner {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-left: 1px solid var(--color-border);
+  padding-left: 0.75rem;
+}
+
+.colonyOwner span {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.colonyOwner small {
+  color: var(--color-muted);
+  font-size: 0.7rem;
+}
+
+.colonyOwner strong {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+
+.planetSummary {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: 0.45rem;
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.65rem;
+}
+
+.planetSummary div {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+  background: #111719;
+  padding: 0.45rem 0.55rem;
+}
+
+.planetSummary dt {
+  color: var(--color-muted);
+  font-size: 0.7rem;
+}
+
+.planetSummary dd {
+  margin: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.characterHeading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.characterHeading h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.characterHeading small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.7rem;
+}
+
+.pinList,
+.relationList {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.pinCard,
+.relationCard {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  background: #111719;
+  padding: 0.6rem;
+}
+
+.pinHeader {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 0.5rem;
+}
+
+.pinHeader h3,
+.relationCard h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.pinHeader p {
+  margin: 0.15rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+.pinSummary,
+.recordDetails {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.55rem 0 0;
+}
+
+.pinSummary div,
+.recordDetails div {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 0.7fr) minmax(0, 1.3fr);
+  align-items: start;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.pinSummary dt,
+.recordDetails dt {
+  color: var(--color-muted);
+}
+
+.pinSummary dd,
+.recordDetails dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pinDetails {
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.25rem;
+}
+
+.pinDetails summary {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--color-accent);
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+
+.relationCard h3 {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 0.4rem;
+}
+
+.windowHeading select {
+  min-height: 2.75rem;
+  border: 1px solid var(--color-border);
+  background: #111719;
+  color: var(--color-text);
+  padding: 0.4rem;
+}
+
+.characterHeading small {
+  color: var(--color-accent);
 }
 
 .planetInfo {
@@ -157,62 +408,6 @@
   font-size: 0.72rem;
 }
 
-.windowHeading select {
-  min-height: 2.75rem;
-  border: 1px solid var(--color-border);
-  background: #111719;
-  color: var(--color-text);
-  padding: 0.4rem;
-}
-
-.ownerLine {
-  margin: 0.45rem 0;
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-}
-
-.planetSummary,
-.record dl {
-  display: grid;
-  gap: 0.35rem;
-  margin: 0.5rem 0 0;
-}
-
-.planetSummary div,
-.record dl div {
-  display: grid;
-  grid-template-columns: minmax(5.5rem, 0.8fr) minmax(0, 1.2fr);
-  gap: 0.5rem;
-  font-size: 0.8rem;
-}
-
-.planetSummary dt,
-.record dt {
-  color: var(--color-muted);
-}
-
-.planetSummary dd,
-.record dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.record {
-  border-bottom: 1px solid var(--color-border);
-  padding: 0.55rem 0.15rem;
-}
-
-.record:last-child {
-  border-bottom: 0;
-}
-
-.record h3 {
-  margin: 0;
-  font-size: 0.88rem;
-  font-weight: 500;
-}
-
 .message,
 .empty {
   margin: 0.55rem 0;
@@ -242,6 +437,21 @@
 }
 
 @media (max-width: 30rem) {
+  .planetHero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .colonyOwner {
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+    padding: 0.55rem 0 0;
+  }
+
+  .planetHeroPortrait {
+    width: 5rem;
+    height: 5rem;
+  }
+
   .windowHeading {
     align-items: stretch;
     flex-direction: column;

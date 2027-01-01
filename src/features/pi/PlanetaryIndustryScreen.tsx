@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { CharacterDetailRecord } from "../../data/ports/repositories";
 import { useLiveCharacterPanels, type LiveCharacterPanelEntry } from "../characters/useLiveCharacterPanels";
@@ -7,26 +8,82 @@ function field(record: CharacterDetailRecord, label: string): string {
   return record.entries.find((entry) => entry.label === label)?.value ?? "Not reported";
 }
 
+function characterPortraitUrl(characterId: string): string {
+  return `https://images.evetech.net/characters/${encodeURIComponent(characterId)}/portrait?size=64`;
+}
+
+function typeIconUrl(typeId: number | undefined, size: number): string | undefined {
+  return typeId === undefined
+    ? undefined
+    : `https://images.evetech.net/types/${typeId}/icon?size=${size}`;
+}
+
+function EveImage({
+  src,
+  alt,
+  fallback,
+  className,
+}: {
+  readonly src?: string;
+  readonly alt: string;
+  readonly fallback: string;
+  readonly className: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | undefined>();
+  if (!src || failedSrc === src) {
+    return <span aria-label={alt} className={`${className} ${styles.imageFallback}`} role="img">{fallback}</span>;
+  }
+  return (
+    <img
+      alt={alt}
+      className={className}
+      decoding="async"
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+      src={src}
+    />
+  );
+}
+
+function formatDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function titleCase(value: string): string {
+  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
 function SectionRecords({
   title,
   records,
+  pinNames,
+  unavailable,
 }: {
   readonly title: string;
   readonly records: readonly CharacterDetailRecord[];
+  readonly pinNames: ReadonlyMap<string, string>;
+  readonly unavailable: boolean;
 }) {
   return (
     <section className={styles.window}>
       <h2>{title} <span>{records.length}</span></h2>
       {records.length > 0 ? (
-        <div className={styles.recordList}>
+        <div className={styles.relationList}>
           {records.map((record, index) => (
-            <article className={styles.record} key={`${record.title}-${index}`}>
+            <article className={styles.relationCard} key={`${record.title}-${index}`}>
               <h3>{record.title}</h3>
-              <dl>
+              <dl className={styles.recordDetails}>
                 {record.entries.map(({ label, value }) => (
                   <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
+                    <dt>{label === "Source pin" ? "From" : label === "Destination pin" ? "To" : label}</dt>
+                    <dd>
+                      {label === "Source pin" || label === "Destination pin"
+                        ? `${pinNames.get(value) ?? "Pin"} (#${value})`
+                        : value}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -34,7 +91,95 @@ function SectionRecords({
           ))}
         </div>
       ) : (
-        <p className={styles.empty}>ESI returned no {title.toLowerCase()} for this planet.</p>
+        <p className={styles.empty}>
+          {unavailable
+            ? "Colony layout details are unavailable because the ESI request failed."
+            : `ESI returned no ${title.toLowerCase()} for this planet.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function PinCard({ record }: { readonly record: CharacterDetailRecord }) {
+  const summaryLabels = new Set([
+    "Contents",
+    "Production schematic ID",
+    "Extractor product",
+    "Output per cycle",
+    "Cycle time (seconds)",
+    "Program expires",
+    "Expiry",
+    "Last cycle start",
+    "Extractor head radius",
+    "Extractor heads",
+  ]);
+  const summary = record.entries.filter(({ label }) => summaryLabels.has(label));
+  const identifiers = record.entries.filter(({ label }) =>
+    ["Pin ID", "Type ID", "Latitude", "Longitude"].includes(label),
+  );
+  return (
+    <article className={styles.pinCard}>
+      <header className={styles.pinHeader}>
+        <EveImage
+          alt={`${record.title} type icon`}
+          className={styles.structureIcon}
+          fallback={record.title.slice(0, 1)}
+          src={typeIconUrl(record.typeId, 64)}
+        />
+        <div>
+          <h3>{record.title}</h3>
+          <p>Pin {record.recordId ?? "ID not reported"}</p>
+        </div>
+      </header>
+      {summary.length > 0 ? (
+        <dl className={styles.pinSummary}>
+          {summary.map(({ label, value }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className={styles.empty}>ESI returned no stored contents or operating details for this pin.</p>
+      )}
+      {identifiers.length > 0 && (
+        <details className={styles.pinDetails}>
+          <summary>Location and pin identifiers</summary>
+          <dl className={styles.recordDetails}>
+            {identifiers.map(({ label, value }) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </article>
+  );
+}
+
+function PinSection({
+  records,
+  unavailable,
+}: {
+  readonly records: readonly CharacterDetailRecord[];
+  readonly unavailable: boolean;
+}) {
+  return (
+    <section className={styles.window}>
+      <h2>Colony structures <span>{records.length}</span></h2>
+      {records.length > 0 ? (
+        <div className={styles.pinList}>
+          {records.map((record, index) => (
+            <PinCard key={`${record.recordId ?? record.title}-${index}`} record={record} />
+          ))}
+        </div>
+      ) : (
+        <p className={styles.empty}>
+          {unavailable
+            ? "Colony layout details are unavailable because the ESI request failed."
+            : "ESI returned no structures for this planet."}
+        </p>
       )}
     </section>
   );
@@ -48,13 +193,20 @@ function PlanetTile({
   readonly record: CharacterDetailRecord;
 }) {
   const planetId = record.groupId ?? record.title.replace("Planet ", "");
+  const resolvedType = field(record, "Planet type name");
+  const planetType = resolvedType === "Not reported" ? titleCase(field(record, "Type")) : resolvedType;
   return (
     <Link className={styles.planetTile} to={`/industry/pi/${characterId}/${planetId}`}>
-      <span className={styles.planetIcon} aria-hidden="true">PI</span>
+      <EveImage
+        alt={`${planetType} planet portrait`}
+        className={styles.planetPortrait}
+        fallback="PI"
+        src={typeIconUrl(record.typeId, 64)}
+      />
       <span className={styles.planetInfo}>
         <strong>{record.title}</strong>
-        <small>{field(record, "Type")} · System {field(record, "Solar system ID")}</small>
-        <small>{field(record, "Pins")} pins · Updated {field(record, "Last update")}</small>
+        <small>{planetType} · {field(record, "Solar system")}</small>
+        <small>{field(record, "Pins")} structures · Updated {formatDate(field(record, "Last update"))}</small>
       </span>
       <span className={styles.chevron} aria-hidden="true">›</span>
     </Link>
@@ -63,18 +215,66 @@ function PlanetTile({
 
 function CharacterTile({ entry }: { readonly entry: LiveCharacterPanelEntry }) {
   const planets = (entry.panel?.records ?? []).filter((record) => record.kind === "planet");
+  const name = entry.profile?.characterName ?? entry.session.characterName;
   return (
     <Link className={styles.characterTile} to={`/industry/pi/${entry.session.characterId}`}>
-      <span className={styles.characterIcon} aria-hidden="true">
-        {(entry.profile?.characterName ?? entry.session.characterName).slice(0, 1)}
-      </span>
+      <EveImage
+        alt={`${name} character portrait`}
+        className={styles.characterPortrait}
+        fallback={name.slice(0, 1)}
+        src={characterPortraitUrl(entry.session.characterId)}
+      />
       <span className={styles.planetInfo}>
-        <strong>{entry.profile?.characterName ?? entry.session.characterName}</strong>
+        <strong>{name}</strong>
         <small>{entry.profile?.corporationName ?? "Corporation unavailable"}</small>
         <small>{planets.length} planets returned by ESI</small>
       </span>
       <span className={styles.chevron} aria-hidden="true">›</span>
     </Link>
+  );
+}
+
+function PlanetHero({
+  planet,
+  characterId,
+  characterName,
+}: {
+  readonly planet: CharacterDetailRecord;
+  readonly characterId: string;
+  readonly characterName: string;
+}) {
+  const resolvedType = field(planet, "Planet type name");
+  const planetType = resolvedType === "Not reported" ? titleCase(field(planet, "Type")) : resolvedType;
+  return (
+    <section className={`${styles.window} ${styles.planetHero}`}>
+      <div className={styles.heroIdentity}>
+        <EveImage
+          alt={`${planetType} planet portrait`}
+          className={styles.planetHeroPortrait}
+          fallback="PI"
+          src={typeIconUrl(planet.typeId, 128)}
+        />
+        <div className={styles.heroTitle}>
+          <p className={styles.eyebrow}>Planetary colony</p>
+          <h2>{planet.title}</h2>
+          <p>{planetType} · {field(planet, "Solar system")}</p>
+        </div>
+      </div>
+      <div className={styles.colonyOwner}>
+        <EveImage
+          alt={`${characterName} character portrait`}
+          className={styles.heroCharacterPortrait}
+          fallback={characterName.slice(0, 1)}
+          src={characterPortraitUrl(characterId)}
+        />
+        <span><small>Character</small><strong>{characterName}</strong></span>
+      </div>
+      <dl className={styles.planetSummary}>
+        <div><dt>Structures</dt><dd>{field(planet, "Pins")}</dd></div>
+        <div><dt>Upgrade level</dt><dd>{field(planet, "Upgrade level")}</dd></div>
+        <div><dt>Last updated</dt><dd>{formatDate(field(planet, "Last update"))}</dd></div>
+      </dl>
+    </section>
   );
 }
 
@@ -90,6 +290,15 @@ export function PlanetaryIndustryScreen() {
     ? allRecords.filter((record) => record.groupId === routePlanetId)
     : [];
   const selectedPlanet = planets.find((record) => record.groupId === routePlanetId);
+  const layoutUnavailable = selectedEntry?.panel?.warnings.some((warning) =>
+    warning.startsWith(`Planet ${routePlanetId} layout:`),
+  ) ?? false;
+  const pinNames = new Map<string, string>();
+  for (const record of selectedPlanetRecords) {
+    if (record.kind === "pin" && record.recordId) {
+      pinNames.set(record.recordId, record.title);
+    }
+  }
 
   return (
     <section className={styles.page}>
@@ -97,7 +306,7 @@ export function PlanetaryIndustryScreen() {
         <p className={styles.eyebrow}>Live ESI data · Read-only</p>
         <h1 className={styles.pageTitle}>Planetary industry</h1>
         <p className={styles.pageDescription}>
-          Choose a character, then open a planet to view only its ESI-returned pins, links, routes, and contents. No inferred colony map or production forecast.
+          Choose a character, then open a planet to view its ESI-reported structures, stored items, and routes. No inferred colony map or production forecast.
         </p>
       </header>
       {state.status === "loading" && <p aria-live="polite" className={styles.message}>Loading planetary data…</p>}
@@ -123,7 +332,18 @@ export function PlanetaryIndustryScreen() {
         <>
           <Link className={styles.backLink} to="/industry/pi">‹ All characters</Link>
           <div className={styles.windowHeading}>
-            <h2>{selectedEntry.profile?.characterName ?? selectedEntry.session.characterName}</h2>
+            <div className={styles.characterHeading}>
+              <EveImage
+                alt={`${selectedEntry.profile?.characterName ?? selectedEntry.session.characterName} character portrait`}
+                className={styles.characterPortrait}
+                fallback={(selectedEntry.profile?.characterName ?? selectedEntry.session.characterName).slice(0, 1)}
+                src={characterPortraitUrl(selectedEntry.session.characterId)}
+              />
+              <div>
+                <small>Character colonies</small>
+                <h2>{selectedEntry.profile?.characterName ?? selectedEntry.session.characterName}</h2>
+              </div>
+            </div>
             <label>
               Character
               <select
@@ -164,25 +384,31 @@ export function PlanetaryIndustryScreen() {
       {state.status === "ready" && routeCharacterId && routePlanetId && selectedEntry && (
         <>
           <Link className={styles.backLink} to={`/industry/pi/${routeCharacterId}`}>‹ Back to planets</Link>
-          <section className={styles.window}>
-            <h2>{selectedPlanet?.title ?? `Planet ${routePlanetId}`}</h2>
-            <p className={styles.ownerLine}>
-              {selectedEntry.profile?.characterName ?? selectedEntry.session.characterName}
-              {selectedPlanet ? ` · ${field(selectedPlanet, "Type")} · System ${field(selectedPlanet, "Solar system ID")}` : ""}
-            </p>
-            {selectedPlanet && (
-              <dl className={styles.planetSummary}>
-                <div><dt>Last update</dt><dd>{field(selectedPlanet, "Last update")}</dd></div>
-                <div><dt>Pin count</dt><dd>{field(selectedPlanet, "Pins")}</dd></div>
-                <div><dt>Upgrade level</dt><dd>{field(selectedPlanet, "Upgrade level")}</dd></div>
-              </dl>
-            )}
-          </section>
+          {selectedPlanet && (
+            <PlanetHero
+              characterId={selectedEntry.session.characterId}
+              characterName={selectedEntry.profile?.characterName ?? selectedEntry.session.characterName}
+              planet={selectedPlanet}
+            />
+          )}
           {selectedPlanet && (
             <>
-              <SectionRecords title="Pins" records={selectedPlanetRecords.filter((record) => record.kind === "pin")} />
-              <SectionRecords title="Links" records={selectedPlanetRecords.filter((record) => record.kind === "link")} />
-              <SectionRecords title="Routes" records={selectedPlanetRecords.filter((record) => record.kind === "route")} />
+              <PinSection
+                records={selectedPlanetRecords.filter((record) => record.kind === "pin")}
+                unavailable={layoutUnavailable}
+              />
+              <SectionRecords
+                title="Links"
+                pinNames={pinNames}
+                records={selectedPlanetRecords.filter((record) => record.kind === "link")}
+                unavailable={layoutUnavailable}
+              />
+              <SectionRecords
+                title="Routes"
+                pinNames={pinNames}
+                records={selectedPlanetRecords.filter((record) => record.kind === "route")}
+                unavailable={layoutUnavailable}
+              />
             </>
           )}
           {!selectedPlanet && <p className={styles.error} role="alert">ESI returned no records for this planet.</p>}

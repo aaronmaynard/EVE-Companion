@@ -8,7 +8,7 @@ import type {
   CharacterDetailsRepo,
   Clock,
 } from "../ports/repositories";
-import { fetchEsiJson, fetchEsiPages } from "./esiClient";
+import { fetchEsiJson, fetchEsiPages, fetchEsiPostJson } from "./esiClient";
 
 type EsiRecord = Record<string, unknown>;
 
@@ -64,6 +64,7 @@ function record(
     | "groupId"
     | "recordId"
     | "activityId"
+    | "typeId"
     | "ownerType"
     | "divisionId"
     | "amountHundredths"
@@ -93,6 +94,21 @@ async function capture(
   }
 }
 
+async function captureValue<T>(
+  label: string,
+  signal: AbortSignal,
+  warnings: string[],
+  load: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await load();
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    warnings.push(`${label}: ${responseError(error)}`);
+    return null;
+  }
+}
+
 function mergePanels(
   panels: readonly CharacterDetailPanelContent[],
 ): CharacterDetailPanelContent {
@@ -107,6 +123,16 @@ function requireNumber(value: unknown, label: string): number {
     throw new Error(`ESI returned an invalid ${label}.`);
   }
   return value;
+}
+
+function numericId(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
+}
+
+function presentFields(
+  fields: readonly (readonly [string, unknown])[],
+): readonly (readonly [string, unknown])[] {
+  return fields.filter(([, value]) => value !== null && value !== undefined && value !== "");
 }
 
 function toHundredths(value: unknown, label: string): bigint {
@@ -389,72 +415,187 @@ async function loadPlanets(
   const planets = requireRecords(planetsValue, "character planets");
   const records: CharacterDetailRecord[] = [];
   const warnings: string[] = [];
-  for (const planet of planets) {
+  const loadedPlanets = await Promise.all(planets.map(async (planet) => {
     const planetId = display(planet.planet_id);
-    records.push(record(
-      `Planet ${planetId}`,
-      [
+    const planetRecords: CharacterDetailRecord[] = [];
+    const [planetInfo, layout] = await Promise.all([
+      captureValue(`Planet ${planetId} details`, signal, warnings, async () =>
+        requireRecord(
+          await fetchEsiJson(`/universe/planets/${pathId(planetId)}`, null, signal),
+          "planet details",
+        ),
+      ),
+      captureValue(`Planet ${planetId} layout`, signal, warnings, async () =>
+        requireRecord(
+          await fetchEsiJson(
+            `/characters/${pathId(characterId)}/planets/${pathId(planetId)}`,
+            token,
+            signal,
+          ),
+          "colony layout",
+        ),
+      ),
+    ]);
+
+    let pins: EsiRecord[] = [];
+    let links: EsiRecord[] = [];
+    let routes: EsiRecord[] = [];
+    if (layout !== null) {
+      try {
+        const layoutPins = requireRecords(layout.pins, "colony pins");
+        const layoutLinks = requireRecords(layout.links, "colony links");
+        const layoutRoutes = requireRecords(layout.routes, "colony routes");
+        pins = layoutPins;
+        links = layoutLinks;
+        routes = layoutRoutes;
+      } catch (error) {
+        if (isAbortError(error, signal)) throw error;
+        warnings.push(`Planet ${planetId} layout: ${responseError(error)}`);
+      }
+    }
+
+    const planetTypeId = numericId(planetInfo?.type_id);
+    const systemId = numericId(planet.solar_system_id);
+    const ids = new Set<number>();
+    if (planetTypeId !== null) ids.add(planetTypeId);
+    if (systemId !== null) ids.add(systemId);
+    for (const pin of pins) {
+      const pinTypeId = numericId(pin.type_id);
+      if (pinTypeId !== null) ids.add(pinTypeId);
+      const extractor = isRecord(pin.extractor_details) ? pin.extractor_details : null;
+      const productTypeId = numericId(extractor?.product_type_id);
+      if (productTypeId !== null) ids.add(productTypeId);
+      for (const content of Array.isArray(pin.contents) ? pin.contents.filter(isRecord) : []) {
+        const contentTypeId = numericId(content.type_id);
+        if (contentTypeId !== null) ids.add(contentTypeId);
+      }
+    }
+    for (const route of routes) {
+      const contentTypeId = numericId(route.content_type_id);
+      if (contentTypeId !== null) ids.add(contentTypeId);
+    }
+
+    const names = new Map<number, string>();
+    if (ids.size > 0) {
+      const namedEntries = await captureValue(
+        `Planet ${planetId} labels`,
+        signal,
+        warnings,
+        async () => requireRecords(
+          await fetchEsiPostJson("/universe/names", [...ids], null, signal),
+          "universe names",
+        ),
+      );
+      for (const item of namedEntries ?? []) {
+        if (typeof item.id === "number" && typeof item.name === "string") {
+          names.set(item.id, item.name);
+        }
+      }
+    }
+    const typeName = (id: unknown): string => {
+      const resolvedId = numericId(id);
+      return resolvedId === null ? "Not reported" : names.get(resolvedId) ?? `Type ${resolvedId}`;
+    };
+
+    planetRecords.push(record(
+      typeof planetInfo?.name === "string" ? planetInfo.name : `Planet ${planetId}`,
+      presentFields([
         ["Type", planet.planet_type],
-        ["Solar system ID", planet.solar_system_id],
+        ["Planet type name", planetTypeId === null ? null : names.get(planetTypeId)],
+        ["Type ID", planetTypeId],
+        ["Solar system", systemId === null
+          ? null
+          : `${names.get(systemId) ?? `System ${systemId}`} (${systemId})`],
+        ["Solar system ID", systemId],
         ["Last update", planet.last_update],
         ["Pins", planet.num_pins],
         ["Upgrade level", planet.upgrade_level],
-      ],
-      { kind: "planet", groupId: planetId },
+      ]),
+      {
+        kind: "planet",
+        groupId: planetId,
+        recordId: planetId,
+        typeId: planetTypeId ?? undefined,
+      },
     ));
-    try {
-      const layoutValue = await fetchEsiJson(
-        `/characters/${pathId(characterId)}/planets/${pathId(planetId)}`,
-        token,
-        signal,
-      );
-      const layout = requireRecord(layoutValue, "colony layout");
-      const pins = requireRecords(layout.pins, "colony pins");
-      const links = requireRecords(layout.links, "colony links");
-      const routes = requireRecords(layout.routes, "colony routes");
-      for (const pin of pins) {
-        const contents = requireRecords(pin.contents ?? [], "pin contents");
-        records.push(record(
-          `Pin ${display(pin.pin_id)}`,
-          [
-            ["Type ID", pin.type_id],
-            ["Latitude", pin.latitude],
-            ["Longitude", pin.longitude],
-            ["Expiry", pin.expiry_time],
-            ["Contents", contents.map((content) => `${display(content.type_id)}: ${display(content.amount)}`).join(", ") || "None"],
-          ],
-          { kind: "pin", groupId: planetId },
-        ));
+
+    for (const pin of pins) {
+      let contentsLabel = "Not reported";
+      if (pin.contents !== undefined) {
+        try {
+          const contents = requireRecords(pin.contents, "pin contents");
+          contentsLabel = contents.map((content) =>
+            `${typeName(content.type_id)} × ${display(content.amount)}`,
+          ).join(", ") || "None";
+        } catch (error) {
+          if (isAbortError(error, signal)) throw error;
+          warnings.push(`Planet ${planetId} pin ${display(pin.pin_id)} contents: ${responseError(error)}`);
+          contentsLabel = "Unavailable";
+        }
       }
-      for (const link of links) {
-        records.push(record(
-          "Colony link",
-          [
-            ["Source pin", link.source_pin_id],
-            ["Destination pin", link.destination_pin_id],
-            ["Link level", link.link_level],
-          ],
-          { kind: "link", groupId: planetId },
-        ));
-      }
-      for (const route of routes) {
-        records.push(record(
-          "Colony route",
-          [
-            ["Source pin", route.source_pin_id],
-            ["Destination pin", route.destination_pin_id],
-            ["Content type ID", route.content_type_id],
-            ["Quantity", route.quantity],
-            ["Waypoints", route.waypoints],
-          ],
-          { kind: "route", groupId: planetId },
-        ));
-      }
-    } catch (error) {
-      if (isAbortError(error, signal)) throw error;
-      warnings.push(`Planet ${planetId} layout: ${responseError(error)}`);
+      const extractor = isRecord(pin.extractor_details) ? pin.extractor_details : null;
+      const factory = isRecord(pin.factory_details) ? pin.factory_details : null;
+      const extractorHeads = Array.isArray(extractor?.heads)
+        ? extractor.heads.filter(isRecord).map((head) =>
+          `#${display(head.head_id)} (${display(head.latitude)}, ${display(head.longitude)})`,
+        ).join("; ")
+        : undefined;
+      planetRecords.push(record(
+        typeName(pin.type_id),
+        presentFields([
+          ["Pin ID", pin.pin_id],
+          ["Type ID", pin.type_id],
+          ["Contents", contentsLabel],
+          ["Production schematic ID", factory?.schematic_id],
+          ["Extractor product", extractor ? typeName(extractor.product_type_id) : null],
+          ["Output per cycle", extractor?.qty_per_cycle],
+          ["Cycle time (seconds)", extractor?.cycle_time],
+          ["Extractor head radius", extractor?.head_radius],
+          ["Extractor heads", extractorHeads],
+          ["Last cycle start", pin.last_cycle_start],
+          ["Expiry", pin.expiry_time],
+          ["Latitude", pin.latitude],
+          ["Longitude", pin.longitude],
+        ]),
+        {
+          kind: "pin",
+          groupId: planetId,
+          recordId: display(pin.pin_id),
+          typeId: numericId(pin.type_id) ?? undefined,
+        },
+      ));
     }
-  }
+    for (const link of links) {
+      planetRecords.push(record(
+        "Colony link",
+        presentFields([
+          ["Source pin", link.source_pin_id],
+          ["Destination pin", link.destination_pin_id],
+          ["Link level", link.link_level],
+        ]),
+        { kind: "link", groupId: planetId },
+      ));
+    }
+    for (const route of routes) {
+      const waypoints = Array.isArray(route.waypoints)
+        ? route.waypoints.map(display).join(" → ")
+        : route.waypoints;
+      planetRecords.push(record(
+        "Colony route",
+        presentFields([
+          ["Source pin", route.source_pin_id],
+          ["Destination pin", route.destination_pin_id],
+          ["Resource", typeName(route.content_type_id)],
+          ["Content type ID", route.content_type_id],
+          ["Quantity", route.quantity],
+          ["Waypoints", waypoints],
+        ]),
+        { kind: "route", groupId: planetId },
+      ));
+    }
+    return planetRecords;
+  }));
+  records.push(...loadedPlanets.flat());
   if (planets.length === 0) records.push(record("Planetary industry", [["Colonies", "None"]]));
   return { records, warnings };
 }

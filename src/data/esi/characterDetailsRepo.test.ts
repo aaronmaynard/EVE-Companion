@@ -108,4 +108,115 @@ describe("ESI character details repository", () => {
     expect(panel.records.map(({ title }) => title)).toContain("Character wallet");
     expect(panel.warnings).toContain("Corporation wallets: ESI /corporations/501/wallets request returned HTTP 403.");
   });
+
+  it("resolves ESI planet, structure, item, and system names for readable PI details", async () => {
+    const resolvedNames = [
+      { category: "inventory_type", id: 2016, name: "Planet (Barren)" },
+      { category: "solar_system", id: 30000142, name: "Jita" },
+      { category: "inventory_type", id: 2254, name: "Temperate Command Center" },
+      { category: "inventory_type", id: 3061, name: "Ice Extractor Control Unit" },
+      { category: "inventory_type", id: 34, name: "Tritanium" },
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/latest/characters/101/planets") {
+        return jsonResponse([{
+          planet_id: 40009077,
+          planet_type: "barren",
+          solar_system_id: 30000142,
+          last_update: "2026-01-01T00:00:00.000Z",
+          num_pins: 2,
+          upgrade_level: 5,
+        }]);
+      }
+      if (pathname === "/latest/universe/planets/40009077") {
+        return jsonResponse({ name: "Jita I", planet_id: 40009077, system_id: 30000142, type_id: 2016 });
+      }
+      if (pathname === "/latest/characters/101/planets/40009077") {
+        return jsonResponse({
+          pins: [{
+            pin_id: 555,
+            type_id: 3061,
+            latitude: 0.1,
+            longitude: 0.2,
+            contents: [{ type_id: 34, amount: 50 }],
+            extractor_details: {
+              product_type_id: 34,
+              qty_per_cycle: 10,
+              cycle_time: 3600,
+              head_radius: 0.01,
+              heads: [
+                { head_id: 1, latitude: 0.2, longitude: 0.3 },
+                { head_id: 2, latitude: 0.4, longitude: 0.5 },
+              ],
+            },
+          }, {
+            pin_id: 556,
+            type_id: 2254,
+            latitude: 0.3,
+            longitude: 0.4,
+            factory_details: { schematic_id: 5 },
+          }],
+          links: [{ source_pin_id: 555, destination_pin_id: 556, link_level: 1 }],
+          routes: [{
+            source_pin_id: 555,
+            destination_pin_id: 556,
+            content_type_id: 34,
+            quantity: 10,
+            waypoints: [555, 556],
+          }],
+        });
+      }
+      if (pathname === "/latest/universe/names") {
+        expect(init?.method).toBe("POST");
+        const ids = JSON.parse(String(init?.body)) as number[];
+        return jsonResponse(resolvedNames.filter(({ id }) => ids.includes(id)));
+      }
+      return jsonResponse({ error: "unexpected request" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const repo = createEsiCharacterDetailsRepo(clock);
+
+    const panel = await repo.loadPanel(
+      "pi",
+      "101",
+      "501",
+      "session-token",
+      new AbortController().signal,
+    );
+
+    const planet = panel.records.find(({ kind }) => kind === "planet");
+    const pin = panel.records.find(({ kind }) => kind === "pin");
+    const commandCenter = panel.records.find(({ recordId }) => recordId === "556");
+    const route = panel.records.find(({ kind }) => kind === "route");
+    expect(planet).toMatchObject({ title: "Jita I", typeId: 2016 });
+    expect(planet?.entries).toEqual(expect.arrayContaining([
+      { label: "Planet type name", value: "Planet (Barren)" },
+      { label: "Solar system", value: "Jita (30000142)" },
+    ]));
+    expect(pin).toMatchObject({
+      title: "Ice Extractor Control Unit",
+      typeId: 3061,
+      recordId: "555",
+    });
+    expect(pin?.entries).toEqual(expect.arrayContaining([
+      { label: "Contents", value: "Tritanium × 50" },
+      { label: "Extractor product", value: "Tritanium" },
+      { label: "Cycle time (seconds)", value: "3600" },
+      { label: "Extractor heads", value: "#1 (0.2, 0.3); #2 (0.4, 0.5)" },
+    ]));
+    expect(commandCenter).toMatchObject({
+      title: "Temperate Command Center",
+      typeId: 2254,
+    });
+    expect(commandCenter?.entries).toEqual(expect.arrayContaining([
+      { label: "Contents", value: "Not reported" },
+      { label: "Production schematic ID", value: "5" },
+    ]));
+    expect(route?.entries).toEqual(expect.arrayContaining([
+      { label: "Resource", value: "Tritanium" },
+      { label: "Waypoints", value: "555 → 556" },
+    ]));
+    expect(panel.warnings).toEqual([]);
+  });
 });

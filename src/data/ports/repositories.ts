@@ -106,6 +106,7 @@ export interface CharacterDetailRecord {
   readonly groupId?: string;
   readonly recordId?: string;
   readonly activityId?: number;
+  readonly typeId?: number;
   readonly ownerType?: "character" | "corporation";
   readonly divisionId?: number;
   readonly amountHundredths?: bigint;
