@@ -28,7 +28,7 @@ Bottom bar (side rail on wide screens): Wallet, Industry, Characters, Notificati
 | /industry/pi | ESI-returned planets, pins, links, routes, and pin contents; observed storage fill, extractor-program time remaining, configured schematic products, and qualified resource-shortage indicators |
 | /characters | EVE SSO character connections and live skill summary |
 | /characters/:id | Per-character selectable live status, skills/clones, wallet, PI planets and observed pins/links/routes, contracts, jobs, mining, and corporation structures/customs offices. Corporation data uses only the selected character's current corporation |
-| /notifications | Explicitly reports that live notification sources are unavailable; clears legacy demo alerts |
+| /notifications | Snapshot-based PI assistance indicators for extractor expiry, full observed storage, and likely factory input shortages; no game-state changes or claims of confirmed facility faults |
 | /settings | Read-only connection information and local notification-data reset; does not change EVE state |
 
 ## Architecture
@@ -53,6 +53,7 @@ The former simulator is not part of the application runtime. ESI colony layout r
 - Extractor-program progress and remaining time may be derived from ESI-reported `install_time` and `expiry_time` and the injected Clock. Label it as a time-based estimate, not ESI telemetry; never substitute cycle progress for whole-program progress.
 - A factory's configured inputs and outputs may be resolved from its ESI `factory_details.schematic_id` using the official SDE `planetSchematics` record. This identifies the configured recipe, not proof that the facility is operating or producing.
 - A "likely waiting for resources" indicator may compare the configured recipe inputs with ESI-reported contents only when the planet's ESI `last_update` is no more than seven days old. Label it as an estimate based on that snapshot. If the snapshot is stale, recipe/contents data is missing, or the facility has another failure, report the status as unknown. ESI does not provide PI facility fault states or stall reasons.
+- The Notifications screen may derive extractor-expiry warnings, full-storage alerts (observed contents at or above reported capacity), and likely factory-input-shortage estimates from the same PI panel snapshots, only when the planet snapshot is no more than seven days old. Each alert links to its planet and explains that it is snapshot-derived; factory input comparisons do not prove a facility fault. Refresh replaces only app-generated ESI PI alerts and removes legacy demo alerts without deleting unrelated live records. This is not an ESI notification feed, background service, or push-notification source.
 
 The screen must not reconstruct graph geometry, predict production, or claim an actual facility status or failure cause that ESI does not report. Formula documentation may remain for historical reference, but calculations must not be presented as live EVE telemetry.
 
@@ -83,7 +84,7 @@ CCP Developer License Agreement: non-commercial, required proprietary notices, n
 | M4 Simulator | Retired from runtime; no inferred production or market estimates are shown |
 | M5 PI screens | ESI-returned planet, pin, link, route, and contents fields, with approved snapshot-based storage, extractor-time, configured-recipe, and qualified resource-shortage indicators |
 | M5b Industry lists | Live jobs, contracts, mining, and corporation records come from ESI; names resolve from authoritative ESI data, and any date-derived job progress is clearly marked as estimated |
-| M6 Alerts and settings | No live alert source is currently supported; legacy demo alerts are removed |
+| M6 Alerts and settings | Fresh-snapshot PI assistance indicators are generated and persisted without changing game state; stale snapshots create no alerts; legacy demo alerts are removed |
 | M7 Live character details | Per-character section preferences persist; selected-character and corporation data stay isolated; endpoint and role failures remain visible; only documented GET routes are used |
 
 Release: domain branch coverage 90%+, E2E on mobile and desktop, no serious accessibility violations, first load under 250KB compressed JS. Publishing/deployment remains a separate user-approved action.

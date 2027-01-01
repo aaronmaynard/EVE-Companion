@@ -73,6 +73,7 @@ function record(
     | "typeId"
     | "ownerType"
     | "divisionId"
+    | "installerId"
     | "amountHundredths"
     | "piPin"
   > = {},
@@ -882,6 +883,34 @@ async function resolveIndustryJobNames(
     }
   }
 
+  const blueprintIds = [...new Set(jobs
+    .map(({ job }) => numericId(job.blueprint_type_id))
+    .filter((id): id is number => id !== null && !names.has(id)))];
+  for (const id of blueprintIds) {
+    const name = await optionalEntityName(
+      `/universe/types/${id}/`,
+      "Industry job blueprint type name",
+      token,
+      signal,
+      warnings,
+    );
+    if (name !== null) names.set(id, name);
+  }
+
+  const installerIds = [...new Set(jobs
+    .map(({ job }) => numericId(job.installer_id))
+    .filter((id): id is number => id !== null && !names.has(id)))];
+  for (const id of installerIds) {
+    const name = await optionalEntityName(
+      `/characters/${id}`,
+      "Industry job installer name",
+      token,
+      signal,
+      warnings,
+    );
+    if (name !== null) names.set(id, name);
+  }
+
   const stationIds = [...new Set(jobs
     .map(({ job }) => numericId(job.station_id))
     .filter((id): id is number => id !== null && !names.has(id)))];
@@ -941,6 +970,7 @@ function jobRecord(
       recordId: String(job.job_id),
       ownerType,
       activityId: typeof job.activity_id === "number" ? job.activity_id : undefined,
+      installerId: installerId === null ? undefined : String(installerId),
     },
   );
 }

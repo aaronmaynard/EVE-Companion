@@ -4,6 +4,7 @@ import type {
   AlertCandidate,
   AlertPreferences,
   AppAlert,
+  DataSource,
   Character,
   CharacterId,
   CorporationId,
@@ -55,6 +56,11 @@ export interface AlertRepo {
   savePreferences(preferences: AlertPreferences): Promise<void>;
   listAlerts(): Promise<readonly AppAlert[]>;
   upsertAlerts(candidates: readonly AlertCandidate[], createdAt: string): Promise<void>;
+  replaceAlertsForSource(
+    source: DataSource,
+    candidates: readonly AlertCandidate[],
+    createdAt: string,
+  ): Promise<void>;
   clearAlerts(): Promise<void>;
   reset(): Promise<void>;
 }
@@ -110,6 +116,7 @@ export interface CharacterDetailRecord {
   readonly typeId?: number;
   readonly ownerType?: "character" | "corporation";
   readonly divisionId?: number;
+  readonly installerId?: string;
   readonly amountHundredths?: bigint;
   readonly piPin?: PiPinReading;
 }

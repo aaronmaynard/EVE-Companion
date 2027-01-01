@@ -181,8 +181,14 @@
   flex: 0 0 2.35rem;
   place-items: center;
   border: 1px solid var(--color-border);
+  background: #10191b;
   color: var(--color-accent);
   font-size: 1.15rem;
+  object-fit: cover;
+}
+
+.walletIconFallback {
+  line-height: 1;
 }
 
 .walletIdentity {

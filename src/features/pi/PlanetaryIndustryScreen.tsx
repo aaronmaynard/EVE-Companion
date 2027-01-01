@@ -11,6 +11,7 @@ import {
 import { useAppServices } from "../../app/services";
 import { useLiveCharacterPanels, type LiveCharacterPanelEntry } from "../characters/useLiveCharacterPanels";
 import { orderColonyStructures } from "./orderColonyStructures";
+import { EveImage } from "../../ui/EveImage";
 import styles from "./PlanetaryIndustryScreen.module.css";
 
 function field(record: CharacterDetailRecord, label: string): string {
@@ -25,33 +26,6 @@ function typeIconUrl(typeId: number | undefined, size: number): string | undefin
   return typeId === undefined
     ? undefined
     : `https://images.evetech.net/types/${typeId}/icon?size=${size}`;
-}
-
-function EveImage({
-  src,
-  alt,
-  fallback,
-  className,
-}: {
-  readonly src?: string;
-  readonly alt: string;
-  readonly fallback: string;
-  readonly className: string;
-}) {
-  const [failedSrc, setFailedSrc] = useState<string | undefined>();
-  if (!src || failedSrc === src) {
-    return <span aria-label={alt} className={`${className} ${styles.imageFallback}`} role="img">{fallback}</span>;
-  }
-  return (
-    <img
-      alt={alt}
-      className={className}
-      decoding="async"
-      loading="lazy"
-      onError={() => setFailedSrc(src)}
-      src={src}
-    />
-  );
 }
 
 function formatDate(value: string): string {
@@ -78,34 +52,41 @@ function SectionRecords({
 }) {
   return (
     <section className={styles.window}>
-      <h2>{title} <span>{records.length}</span></h2>
-      {records.length > 0 ? (
-        <div className={styles.relationList}>
-          {records.map((record, index) => (
-            <article className={styles.relationCard} key={`${record.title}-${index}`}>
-              <h3>{record.title}</h3>
-              <dl className={styles.recordDetails}>
-                {record.entries.map(({ label, value }) => (
-                  <div key={label}>
-                    <dt>{label === "Source pin" ? "From" : label === "Destination pin" ? "To" : label}</dt>
-                    <dd>
-                      {label === "Source pin" || label === "Destination pin"
-                        ? `${pinNames.get(value) ?? "Pin"} (#${value})`
-                        : value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <p className={styles.empty}>
-          {unavailable
-            ? "Colony layout details are unavailable because the ESI request failed."
-            : `ESI returned no ${title.toLowerCase()} for this planet.`}
-        </p>
-      )}
+      <details>
+        <summary className={styles.collapsibleSummary}>
+          <span className={styles.collapsibleHeading}>
+            <strong>{title}</strong>
+            <span>{records.length}</span>
+          </span>
+        </summary>
+        {records.length > 0 ? (
+          <div className={styles.relationList}>
+            {records.map((record, index) => (
+              <article className={styles.relationCard} key={`${record.title}-${index}`}>
+                <h3>{record.title}</h3>
+                <dl className={styles.recordDetails}>
+                  {record.entries.map(({ label, value }) => (
+                    <div key={label}>
+                      <dt>{label === "Source pin" ? "From" : label === "Destination pin" ? "To" : label}</dt>
+                      <dd>
+                        {label === "Source pin" || label === "Destination pin"
+                          ? `${pinNames.get(value) ?? "Pin"} (#${value})`
+                          : value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className={styles.empty}>
+            {unavailable
+              ? "Colony layout details are unavailable because the ESI request failed."
+              : `ESI returned no ${title.toLowerCase()} for this planet.`}
+          </p>
+        )}
+      </details>
     </section>
   );
 }
@@ -138,6 +119,7 @@ function MaterialList({
             alt={`${name} icon`}
             className={styles.materialIcon}
             fallback={name.slice(0, 1)}
+            fallbackClassName={styles.imageFallback}
             src={typeIconUrl(typeId, 64)}
           />
           <span>
@@ -207,6 +189,7 @@ function PinCard({
           alt={`${record.title} type icon`}
           className={styles.structureIcon}
           fallback={record.title.slice(0, 1)}
+          fallbackClassName={styles.imageFallback}
           src={typeIconUrl(record.typeId, 64)}
         />
         <div>
@@ -422,6 +405,7 @@ function PlanetTile({
         alt={`${planetType} planet portrait`}
         className={styles.planetPortrait}
         fallback="PI"
+        fallbackClassName={styles.imageFallback}
         src={typeIconUrl(record.typeId, 64)}
       />
       <span className={styles.planetInfo}>
@@ -443,6 +427,7 @@ function CharacterTile({ entry }: { readonly entry: LiveCharacterPanelEntry }) {
         alt={`${name} character portrait`}
         className={styles.characterPortrait}
         fallback={name.slice(0, 1)}
+        fallbackClassName={styles.imageFallback}
         src={characterPortraitUrl(entry.session.characterId)}
       />
       <span className={styles.planetInfo}>
@@ -473,6 +458,7 @@ function PlanetHero({
           alt={`${planetType} planet portrait`}
           className={styles.planetHeroPortrait}
           fallback="PI"
+          fallbackClassName={styles.imageFallback}
           src={typeIconUrl(planet.typeId, 128)}
         />
         <div className={styles.heroTitle}>
@@ -486,6 +472,7 @@ function PlanetHero({
           alt={`${characterName} character portrait`}
           className={styles.heroCharacterPortrait}
           fallback={characterName.slice(0, 1)}
+          fallbackClassName={styles.imageFallback}
           src={characterPortraitUrl(characterId)}
         />
         <span><small>Character</small><strong>{characterName}</strong></span>
@@ -566,6 +553,7 @@ export function PlanetaryIndustryScreen() {
                 alt={`${selectedEntry.profile?.characterName ?? selectedEntry.session.characterName} character portrait`}
                 className={styles.characterPortrait}
                 fallback={(selectedEntry.profile?.characterName ?? selectedEntry.session.characterName).slice(0, 1)}
+                fallbackClassName={styles.imageFallback}
                 src={characterPortraitUrl(selectedEntry.session.characterId)}
               />
               <div>

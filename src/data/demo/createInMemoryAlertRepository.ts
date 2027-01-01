@@ -23,6 +23,14 @@ export function createInMemoryAlertRepository(): AlertRepo {
     async upsertAlerts(candidates, createdAt) {
       alerts = mergeAlertCandidates(alerts, candidates, createdAt);
     },
+    async replaceAlertsForSource(source, candidates, createdAt) {
+      const previous = alerts.filter((alert) => alert.source === source);
+      const retained = alerts.filter((alert) => alert.source !== source);
+      alerts = [
+        ...retained,
+        ...mergeAlertCandidates(previous, candidates, createdAt),
+      ];
+    },
     async clearAlerts() {
       alerts = [];
     },

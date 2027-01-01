@@ -62,4 +62,44 @@ describe("IndexedDB alert repository", () => {
     expect(await reopenedRepository.listAlerts()).toEqual([]);
     expect(await reopenedRepository.getPreferences()).toEqual(defaults);
   });
+
+  it("replaces alerts for one data source without removing another source", async () => {
+    const repository = createIndexedDbAlertRepository(createTestDatabase());
+    const demoAlert = {
+      id: "demo",
+      type: "job-complete" as const,
+      severity: "info" as const,
+      title: "Demo alert",
+      message: "Legacy",
+      location: "Test",
+      occurredAt: "2026-12-22T12:00:00.000Z",
+      href: "/industry",
+      source: "demo" as const,
+    };
+    const previousEsiAlert = {
+      ...demoAlert,
+      id: "esi-old",
+      title: "Old PI alert",
+      source: "esi" as const,
+    };
+    const currentEsiAlert = {
+      ...previousEsiAlert,
+      id: "esi-current",
+      title: "Current PI alert",
+    };
+    await repository.upsertAlerts(
+      [demoAlert, previousEsiAlert],
+      "2026-12-22T12:30:00.000Z",
+    );
+
+    await repository.replaceAlertsForSource(
+      "esi",
+      [currentEsiAlert],
+      "2026-12-23T12:30:00.000Z",
+    );
+
+    const alerts = await repository.listAlerts();
+    expect(alerts.map(({ id }) => id)).toEqual(["esi-current", "demo"]);
+    expect(alerts.find(({ id }) => id === "demo")?.title).toBe("Demo alert");
+  });
 });

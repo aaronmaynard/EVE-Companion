@@ -66,6 +66,37 @@
   font-size: 0.78rem;
 }
 
+.collapsibleSummary {
+  min-height: 2.75rem;
+  cursor: pointer;
+  color: var(--color-text);
+}
+
+.collapsibleSummary::marker {
+  color: var(--color-accent);
+}
+
+.collapsibleHeading {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-left: 2px solid var(--color-accent);
+  background: #15181a;
+  padding: 0.5rem 0.65rem;
+}
+
+.collapsibleHeading strong {
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.collapsibleHeading > span {
+  color: var(--color-muted);
+  font-size: 0.78rem;
+}
+
 .characterList,
 .planetList {
   display: grid;
